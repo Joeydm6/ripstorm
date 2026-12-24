@@ -30,14 +30,13 @@ You build a top, launch it once and watch whether you built better than your fri
 
 ## What works today
 
-Menu, first top, workshop with 24 parts and test bench, five rivals, scouting, launch, fight, replay, round report, rewards, local leaderboard, settings, gift crate, trailer.
+Menu, first top, workshop with 24 parts and test bench, five rivals with home arenas, scouting, physical rip with live power feedback, fight, finish replays, round report, reward crate, local leaderboard, settings, gift crate, trailer.
 
 ## What does not exist yet
 
 - Accounts, cloud save, live fights. `Versus friends` is a placeholder screen, and the leaderboard only knows this phone.
 - Wear and repair between matches, materials (steel, brass, titanium, polymer), melting parts down.
-- Levels give nothing yet. There is no story, only a ladder of rivals.
-- Four of the five bowls: De Kolk (deep), Het Dek (flat, low rim), De Boeiring (ridge), Het Rif (rough). They need English names.
+- Story chapters, bowl and build-slot unlocks. Level-ups already grant cosmetic finishes or scrap.
 - The builder character.
 - Seasons, tournaments, trading, spectating.
 

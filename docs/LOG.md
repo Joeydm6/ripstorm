@@ -2,6 +2,12 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Gift polish integration, 24 December
+
+Found: the five worktrees needed integration in the shared game loop. The arena shader had a syntax error, wide layouts hid tuning and the storm stands put some fight frames above the draw-call budget.
+Changed: merged the physical rip, edge catch, trailing-top surge, finish replays, victory and reward crate, and five rival home arenas. Batched the storm grandstand lights, warmed both render paths, reduced peak impact lighting, added numerical scores and pull power in the round report, moved tuning forward, and replaced the normal and heavy impact samples.
+Result: desktop Chromium passed portrait and landscape match, reward reveal and part selection checks. A separate deterministic browser test covered edge catch, spin out, ring out and burst. Inspected launch, fight, report and reward screenshots. Real phones, speakers, 4G and iPhone trailer playback still need a device check.
+
 ## Five arenas, 24 December
 Found: only the storm arena existed. The first arena branch left Cloud Deck and The Sinkhole as empty placeholders.
 Changed: added storm Platform 7, frozen Rime Shelf, tropical Reef, jungle Sinkhole and high-altitude Cloud Deck, each with a separate bowl, environment, lights and crowd. Rivals now take fights to their own arena. Bowl rules add a subtle ridge and ice slip, coral roughness, a deep high rim and a low deck rim.
