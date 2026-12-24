@@ -17,7 +17,7 @@ export const SLOTS = ['kern', 'slagring', 'frame', 'schijf', 'hoogtestuk', 'punt
 export const SHARE = { atk: { slagring: .7, frame: .1, kern: .1, hoogtestuk: .1 }, def: { slagring: .4, hoogtestuk: .3, frame: .3 }, loss: { schijf: .5, punt: .4, slagring: .1 }, grip: { punt: .85, hoogtestuk: .15 }, clamp: { frame: .6, kern: .2, slagring: .2 }, mass: { schijf: .6, slagring: .4 } };
 // keeps mixed builds fair: strong parts cost a little spin
 // evens out the four complete families, which are the starter tops
-export const SET = { aanval: .015, verdediging: .03, uithouding: -.04, balans: -.005 };
+export const SET = { aanval: .015, verdediging: .03, uithouding: -.04, balans: .03 };
 export const COST = {"kern":{"aanval":-0.134,"verdediging":0.047,"uithouding":0.067,"balans":0.02},"slagring":{"aanval":-0.105,"verdediging":-0.06,"uithouding":0.22,"balans":-0.055},"frame":{"aanval":-0.058,"verdediging":0.047,"uithouding":0.025,"balans":-0.014},"schijf":{"aanval":-0.064,"verdediging":-0.05,"uithouding":0.125,"balans":-0.012},"hoogtestuk":{"aanval":-0.06,"verdediging":-0.011,"uithouding":-0.033,"balans":0.104},"punt":{"aanval":-0.075,"verdediging":-0.064,"uithouding":0.076,"balans":0.063}};
 export const fullSet = t => Object.fromEntries(SLOTS.map(s => [s, t]));
 export function baseStats(build, raw) { const b = typeof build === 'string' ? fullSet(build) : build, o = { core: TYPES[b.kern].core }; for (const k in SHARE) { o[k] = 0; for (const s in SHARE[k]) o[k] += SHARE[k][s] * TYPES[b[s]][k]; } let c = 0; for (const s of SLOTS) c += COST[s]?.[b[s]] || 0; if (SLOTS.every(s => b[s] === b.kern)) c += SET[b.kern]; if (!raw) o.loss *= Math.exp(c); return o; }
@@ -41,7 +41,7 @@ export function createFight(entries, seed, bowl = 'platform') {
 export function step(F) {
   const { tops, R, B } = F; F.t += DT; for (const T of tops) { T.px = T.x; T.pz = T.z; } const ev = (o) => { o.t = F.t; F.events.push(o); };
   const late = Math.max(0, F.t - 18), late2 = Math.max(0, F.t - 23); // rounds never drag on
-  if (F.t > F.surge) { F.surge = F.t + 9 + R() * 8; const a = tops.filter(t => t.alive); if (a.length > 1 && R() < .6) { const t = a[R() * a.length | 0]; t.spin = Math.min(1, t.spin + .07); t.wob *= .5; ev({ k: 'surge', i: t.i, x: t.x, z: t.z }); } }
+  if (F.t > F.surge) { F.surge = F.t + 9 + R() * 8; const a = tops.filter(t => t.alive); if (a.length > 1 && R() < .6) { const lo = a.reduce((p, q) => q.spin < p.spin ? q : p), up = R() < STORM.trail, t = up ? lo : a.filter(q => q !== lo)[R() * (a.length - 1) | 0]; t.spin = Math.min(1, t.spin + STORM.surge); t.wob *= .5; ev({ k: 'surge', i: t.i, x: t.x, z: t.z, trail: up }); } }
   for (const T of tops) {
     if (!T.alive) continue; const s = T.s, b = T.b, tired = 1 + (b.schijf === 'balans' ? late2 : late) * .12, coneLow = b.punt === 'balans' && T.spin < .5, grip = s.grip * (coneLow ? .5 : 1), lossK = (b.punt === 'uithouding' ? TRAIT.needle : 1) * (coneLow ? TRAIT.cone : 1); if (coneLow) T.use.punt = 1; if (b.schijf === 'balans' && late > 0 && !late2) T.use.schijf = late; const r = Math.hypot(T.x, T.z) || 1e-6, nx = T.x / r, nz = T.z / r, v = Math.hypot(T.vx, T.vz);
     // spin decay, faster when it wobbles or races around on a grippy tip
@@ -58,7 +58,10 @@ export function step(F) {
     if (s.core === 'discharge' && !T.used && T.charge >= 1 && F.t > 3) { let o = null, bd = 99; for (const u of tops) if (u.alive && u.team !== T.team) { const d = Math.hypot(u.x - T.x, u.z - T.z); if (d < bd) { bd = d; o = u; } } if (o && b.kern === 'balans' && bd < 3.6) { T.used = true; T.use.kern++; const k = 6.4 / o.s.def; o.vx += (o.x - T.x) / bd * k; o.vz += (o.z - T.z) / bd * k; o.hitT = F.t; o.spin -= .035; o.wob = Math.min(1, o.wob + .3); T.dealt += .035; ev({ k: 'shock', i: T.i, x: T.x, z: T.z }); } else if (o && b.kern !== 'balans' && bd > 2.3) { T.used = true; T.use.kern++; T.dash = .9; const k = 7.2; T.vx = (o.x - T.x) / bd * k; T.vz = (o.z - T.z) / bd * k; ev({ k: 'discharge', i: T.i, x: T.x, z: T.z }); } }
     T.x += T.vx * DT; T.z += T.vz * DT;
     // rim: slow tops bounce, fast ones fly out
-    const r2 = Math.hypot(T.x, T.z); if (r2 > RIM - TOP_R * .55) { const ux = T.x / r2, uz = T.z / r2, vr = T.vx * ux + T.vz * uz; if (vr > 0) { if (vr > B.rim * G.rimHit * (T.s.mass * .55 + .45) * (b.hoogtestuk === 'verdediging' ? TRAIT.buoy : 1) * (F.t - T.hitT < .8 || T.dash > 0 ? 1 : 2.2)) { T.alive = false; T.out = 'ringout'; ev({ k: 'ringout', i: T.i, x: T.x, z: T.z, vx: T.vx, vz: T.vz }); continue; } if (b.hoogtestuk === 'verdediging' && vr > B.rim * G.rimHit * (T.s.mass * .55 + .45)) { T.use.hoogtestuk++; ev({ k: 'trait', i: T.i, s: 'hoogtestuk', x: T.x, z: T.z }); } T.vx -= ux * vr * 1.55; T.vz -= uz * vr * 1.55; T.spin -= .003 * vr; if (vr > 1) ev({ k: 'rim', i: T.i, x: T.x, z: T.z, p: vr }); } }
+    const r2 = Math.hypot(T.x, T.z); if (r2 > RIM - TOP_R * .55) { const ux = T.x / r2, uz = T.z / r2, vr = T.vx * ux + T.vz * uz; if (vr > 0) { const thr = B.rim * G.rimHit * (T.s.mass * .55 + .45) * (b.hoogtestuk === 'verdediging' ? TRAIT.buoy : 1) * (F.t - T.hitT < .8 || T.dash > 0 ? 1 : 2.2), m = vr / thr; if (m > EDGE.lo) {
+        // a top that barely clears the rim can catch the lip and teeter back in; more spin, better odds
+        const near = m < EDGE.hi; if (near && R() < EDGE.keep * (.3 + .7 * T.spin) * ((EDGE.hi - m) / (EDGE.hi - EDGE.lo)) ** .6) { T.vx -= ux * vr * 1.12; T.vz -= uz * vr * 1.12; T.vx *= .45; T.vz *= .45; T.spin -= EDGE.cost; T.wob = Math.min(1, T.wob + .35); ev({ k: 'edge', i: T.i, x: T.x, z: T.z, m }); continue; }
+        T.alive = false; T.out = 'ringout'; ev({ k: 'ringout', i: T.i, x: T.x, z: T.z, vx: T.vx, vz: T.vz, m, edge: near }); continue; } if (b.hoogtestuk === 'verdediging' && vr > B.rim * G.rimHit * (T.s.mass * .55 + .45)) { T.use.hoogtestuk++; ev({ k: 'trait', i: T.i, s: 'hoogtestuk', x: T.x, z: T.z }); } T.vx -= ux * vr * 1.55; T.vz -= uz * vr * 1.55; T.spin -= .003 * vr; if (vr > 1) ev({ k: 'rim', i: T.i, x: T.x, z: T.z, p: vr }); } }
     if (T.spin < .14 && !T.saved) { T.saved = true; const gy = b.frame === 'balans'; if (R() < (gy ? TRAIT.gyro : TRAIT.save)) { if (gy) T.use.frame++; T.spin += gy ? .08 : .055; T.wob = 0; ev({ k: 'save', i: T.i, x: T.x, z: T.z }); } }
     if (T.spin <= .035) { T.alive = false; T.out = 'spinout'; ev({ k: 'spinout', i: T.i, x: T.x, z: T.z }); }
   }
@@ -85,5 +88,9 @@ export function step(F) {
 // what each part does by itself, beyond its share of the stats
 export const TRAIT = { pulseHeal: .02, crit: 1.75, talon: 2.1, reflect: .13, steal: .007, hammer: 1.55, razor: .07, bulk: .5, halo: .18, save: .33, gyro: .8, trident: 1.12, anchor: .76, fly: .8, fang: 1.13, buoy: 1.32, mast: .78, ball: .88, needle: .9, cone: .82 };
 export const POINTS = { spinout: 1, ringout: 2, burst: 2 };
+// finishes: ring outs start at lo times the rim threshold, up to hi a top may catch the lip (edge catch)
+export const EDGE = { lo: .75, hi: 1.6, keep: 1, cost: .02 };
+// the storm surge mostly feeds the top that is behind on spin, so rounds can turn
+export const STORM = { trail: .75, surge: .07 };
 export function cpuLaunch(R, skill = .6) { return { power: cl(.55 + skill * .35 + (R() - .5) * .3, .2, 1), straight: cl(.6 + skill * .3 + (R() - .5) * .3, .1, 1), tilt: R(), pos: R() * 2 - 1 }; }
 export function runFight(entries, seed) { const F = createFight(entries, seed); let g = 0; while (!F.over && g++ < 120 * 120) step(F); return F; }
