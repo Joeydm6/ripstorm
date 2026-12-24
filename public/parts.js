@@ -12,10 +12,10 @@ export const PART = {
   hoogtestuk: { aanval: P('Fang Spacer', 'Your hits push the rival 13% further.'), verdediging: P('Buoy Spacer', 'It takes 32% more speed to throw you over the rim.'), uithouding: P('Mast Spacer', 'Hits loosen your build 22% less.'), balans: P('Keel Spacer', 'A crooked launch costs nothing, and wobble fades twice as fast.') },
   punt: { aanval: P('Rubber Flat', 'Grips the bowl and charges the most.'), verdediging: P('Ball Bearing', 'Holds its ground. Hits push you 12% less.'), uithouding: P('Needle', 'Loses 10% less spin, but hits push you 10% further.'), balans: P('Cone', 'Hunts above half spin, then switches to saving energy.') }
 };
-const range = k => { const v = FAM.map(f => baseStats(fullSet(f))[k]); return [Math.min(...v), Math.max(...v)]; };
+const range = k => { const v = FAM.map(f => baseStats(fullSet(f), true)[k]); return [Math.min(...v), Math.max(...v)]; };
 const nrm = (v, k, inv) => { const [a, b] = range(k), t = (v - a) / (b - a); return Math.max(5, Math.min(100, Math.round(20 + 70 * (inv ? 1 - t : t)))); };
 export const STAT = [['Attack', 'atk'], ['Defense', 'def'], ['Stamina', 'loss', 1], ['Aggression', 'grip'], ['Burst guard', 'clamp'], ['Weight', 'mass']];
-export const uiStats = b => { const s = baseStats(b); return STAT.map(([n, k, i]) => [n, nrm(s[k], k, i)]); };
+export const uiStats = b => { const s = baseStats(b, true); return STAT.map(([n, k, i]) => [n, nrm(s[k], k, i)]); };
 export const RIVALS = [
   { id: 'mara', name: 'Mara', top: 'Breakwater', skill: .25, build: fullSet('verdediging'), line: 'Lets you tire yourself out.' },
   { id: 'kade', name: 'Kade', top: 'Shearbolt', skill: .45, build: fullSet('aanval'), line: 'Wants it over in ten seconds.' },
