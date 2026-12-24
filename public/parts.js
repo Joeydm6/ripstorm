@@ -31,7 +31,7 @@ export const TUNE = [
 export function scout(mine, theirs) { const a = Object.fromEntries(uiStats(mine)), b = Object.fromEntries(uiStats(theirs)), e = Object.entries(b).filter(([k]) => k !== 'Weight').sort((x, y) => y[1] - x[1]);
   const hot = b.Attack + b.Aggression, r = { strong: e[0][0], weak: e.at(-1)[0], a, b };
   if (hot > 120) { r.expect = 'Charges from the first second. Survive the opening and you win on spin.'; r.pick = b.Attack > a['Burst guard'] ? { k: 'clamp', v: 1, why: 'Their hits are hard enough to burst you.' } : { k: 'weight', v: 1, why: 'Outlast them once their rush fades.' }; }
-  else if (b.Stamina > 70) { r.expect = 'Conserves spin and waits for you to fade. A long round is their round.'; r.pick = { k: 'tip', v: 1, why: 'Force contact before they outlast you.' }; }
+  else if (b.Stamina > 70) { r.expect = 'Conserves spin and waits for you to fade. A long round is their round.'; r.pick = { k: 'tip', v: -1, why: 'Conserve spin and keep your footing late in the round.' }; }
   else if (b.Defense > 65) { r.expect = 'Hard to move and hard to burst. Expect a slow grind in the middle.'; r.pick = { k: 'weight', v: 1, why: 'You will not knock them out easily, so spin longer.' }; }
   else { r.expect = 'No clear weak spot. The better launch decides it.'; r.pick = a.Stamina >= b.Stamina ? { k: 'weight', v: 1, why: 'You already last longer. Build on that.' } : { k: 'tip', v: 1, why: 'They last longer than you, so go looking for hits.' }; }
   return r; }
