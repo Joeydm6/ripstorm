@@ -16,9 +16,11 @@ const cl = (x, a, b) => x < a ? a : x > b ? b : x;
 export const SLOTS = ['kern', 'slagring', 'frame', 'schijf', 'hoogtestuk', 'punt'];
 export const SHARE = { atk: { slagring: .7, frame: .1, kern: .1, hoogtestuk: .1 }, def: { slagring: .4, hoogtestuk: .3, frame: .3 }, loss: { schijf: .5, punt: .4, slagring: .1 }, grip: { punt: .85, hoogtestuk: .15 }, clamp: { frame: .6, kern: .2, slagring: .2 }, mass: { schijf: .6, slagring: .4 } };
 // keeps mixed builds fair: strong parts cost a little spin
+// evens out the four complete families, which are the starter tops
+export const SET = { aanval: .035, verdediging: -.065, uithouding: 0, balans: -.035 };
 export const COST = {"kern":{"aanval":-0.101,"verdediging":0.125,"uithouding":0.116,"balans":-0.14},"slagring":{"aanval":0.15,"verdediging":-0.026,"uithouding":-0.157,"balans":0.057},"frame":{"aanval":-0.02,"verdediging":0.042,"uithouding":0.011,"balans":-0.033},"schijf":{"aanval":-0.068,"verdediging":-0.061,"uithouding":0.028,"balans":0.101},"hoogtestuk":{"aanval":-0.024,"verdediging":0.04,"uithouding":0.009,"balans":-0.025},"punt":{"aanval":-0.052,"verdediging":-0.024,"uithouding":0.047,"balans":0.055}};
 export const fullSet = t => Object.fromEntries(SLOTS.map(s => [s, t]));
-export function baseStats(build) { const b = typeof build === 'string' ? fullSet(build) : build, o = { core: TYPES[b.kern].core }; for (const k in SHARE) { o[k] = 0; for (const s in SHARE[k]) o[k] += SHARE[k][s] * TYPES[b[s]][k]; } let c = 0; for (const s of SLOTS) c += COST[s]?.[b[s]] || 0; o.loss *= Math.exp(c); return o; }
+export function baseStats(build) { const b = typeof build === 'string' ? fullSet(build) : build, o = { core: TYPES[b.kern].core }; for (const k in SHARE) { o[k] = 0; for (const s in SHARE[k]) o[k] += SHARE[k][s] * TYPES[b[s]][k]; } let c = 0; for (const s of SLOTS) c += COST[s]?.[b[s]] || 0; if (SLOTS.every(s => b[s] === b.kern)) c += SET[b.kern]; o.loss *= Math.exp(c); return o; }
 export function makeStats(type, tune = NEUTRAL) {
   const t = baseStats(type), w = tune.weight, c = tune.clamp, p = tune.tip;
   return { ...t, loss: t.loss * (1 - .05 * w) * (1 + .05 * p), atk: t.atk * (1 - .05 * w), def: t.def * (1 - .05 * c), clamp: t.clamp * (1 + .16 * c), grip: t.grip * (1 + .28 * p) };
