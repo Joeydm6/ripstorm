@@ -1,0 +1,3 @@
+import * as S from '../public/sim.js';const T=Object.keys(S.TYPES),R=S.mulberry(5),rb=()=>Object.fromEntries(S.SLOTS.map(s=>[s,T[R()*4|0]]));
+const opp=Array.from({length:60},rb).concat(T.map(S.fullSet)),L=[];for(let i=0;i<260;i++){const b=i<4?S.fullSet(T[i]):rb();let w=0;for(let k=0;k<64;k++){const q=S.mulberry(k*77+i),F=S.runFight([{type:b,launch:S.cpuLaunch(q)},{type:opp[k],launch:S.cpuLaunch(q)}],k*991+i);w+=F.winner===0}L.push([w/64,Object.values(b).join(' ')])}
+console.log('volle sets',L.slice(0,4).map(x=>x[0].toFixed(2)).join(' '));L.sort((a,b)=>b[0]-a[0]);console.log(L.slice(0,4),L.slice(-3),'mediaan',L[130][0]);
