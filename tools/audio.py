@@ -104,9 +104,7 @@ def clash(seed,size=1.,ring=.055,sub=.8,d=.55):
     lo=np.sin(2*np.pi*(52/size*t+2.6*(1-np.exp(-35*t))))*np.exp(-t/(.085*size)); return np.tanh(1.7*(x+st(lo)*2.1*sub))
 def fx():
     h=ir(1.4,.3,150,6000)
-    for i in range(6): x=clash(40+i,1+.05*i); y=np.concatenate([x,np.zeros((int(.25*SR),2))]); save(f'hit{i}',y+fftconvolve(y,h,axes=0)[:len(y)]*.16,96)
-    for i in range(3):
-        x=clash(70+i,1.35,.11,1.3,1.); y=np.concatenate([x,np.zeros((int(.7*SR),2))]); t=T(len(y)/SR)[:len(y)]; bo=np.sin(2*np.pi*(34*t+3.4*(1-np.exp(-14*t))))*np.exp(-t/.34); y=y+st(bo)*1.6; save(f'big{i}',np.tanh(1.4*(y+fftconvolve(y,h,axes=0)[:len(y)]*.4)),112)
+    # Keep the new hit and big impact assets when rebuilding other effects.
     x=np.zeros((int(1.9*SR),2)); [add(x,clash(90+i,.8+.12*i,.09,.5,.5),.0 if i<2 else R.uniform(.05,.9)*1,.9 if i<2 else .45/(1+i*.12)) for i in range(11)]; t=T(1.9); x+=st(np.sin(2*np.pi*(30*t+4*(1-np.exp(-12*t))))*np.exp(-t/.5))*1.7; save('burst',np.tanh(1.5*(x+fftconvolve(x,h,axes=0)[:len(x)]*.4)),112)
     t=T(3.2); n=R.standard_normal((len(t),2)); am=np.clip(filt(R.standard_normal(len(t)),7)*22+.6,0,2); x=filt(n,260,'low',2)*(np.exp(-t/.9)*am)[:,None]*3.2+filt(n,[700,5000],'band')*(np.exp(-t/.07))[:,None]*1.4; save('thunder',np.tanh(1.5*x),96)
     t=T(.75); x=np.zeros(len(t)); at=0
