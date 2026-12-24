@@ -12,7 +12,7 @@ const LVSCRAP = 50; // past the last finish a level gives scrap
 let c = null, E = null, X = null, crateG = null, beam = null; // crate group and its light beam, found in the hall
 export function init(ctx) {
   c = ctx; crateG = c.hall.scene.children.find(o => o.userData && o.userData.core); beam = c.hall.scene.children.find(o => o.material?.uniforms?.a && o.position.y === 6)?.material.uniforms.a || null;
-  const me = c.me; me.crates ||= 0; pf(); if (!me.lb) { const s = standing(me); me.lb = { p: s.p, r: s.r }; }
+  const me = c.me; me.crates ||= 0; pf(); P.FAM.forEach(a => { new Image().src = `img/slagring-${a}.webp`; }); // the unlock card shows these if (!me.lb) { const s = standing(me); me.lb = { p: s.p, r: s.r }; }
   // the reveal screen and the extra end button live here, so the shared files stay small
   const x = document.createElement('div'); x.className = 'scr'; x.id = 'xr';
   x.innerHTML = '<b id="xt"></b><div class="rc"><span class="tag" id="xk"></span><h1 id="xn"></h1><p id="xp"></p><div class="st" id="xs"></div><div id="xl"></div><div class="ac"><button class="go" id="xFit">Fit it now</button><button class="alt" id="xOn">Continue</button></div></div>';
@@ -70,7 +70,7 @@ export function end(won, why) {
   const x = xpOf(xp0), up = st1.r < st0.r, at = (s, id) => s.rows.findIndex(o => o.id === id), passed = P.RIVALS.filter(r => at(st0, r.id) < st0.r - 1 && at(st1, r.id) > st1.r - 1).map(r => r.name);
   $('#rw').innerHTML = (unl ? `<div class="unl"><figure><img src="img/slagring-${unl.build.slagring}.webp" alt=""></figure><span><small>Rival unlocked</small><b>${esc(unl.name)}</b>${esc(unl.top)}. ${esc(unl.line)}</span></div>` : '')
     + `<div class="xpw"><span>Level <b id="xlv">${x.lv}</b></span><em>+${gain} XP</em><i class="xpb big"><u id="xb" style="width:${x.k * 100}%"></u></i><small id="xto">${x.left} to level ${x.lv + 1}</small></div>`
-    + `<div class="chips"><div><b>+${scrap + bonus}</b>Scrap</div><div class="${up ? 'up' : ''}"><b>${up ? `${st0.r}<i>&#9656;</i>${st1.r}` : '#' + st1.r}</b>${passed.length ? `Passed ${esc(passed.join(', '))}` : up ? 'Rank' : st1.p === st0.p ? 'Rank' : `Rank, ${st1.p > st0.p ? '+' : '-'}${Math.abs(st1.p - st0.p)} points`}</div></div>`;
+    + `<div class="chips"><div><b>+${scrap + bonus}</b>Scrap</div><div class="${up ? 'up' : ''}"><b>${up ? `${st0.r}<i>&#9656;</i>${st1.r}` : '#' + st1.r}</b>${passed.length ? `Passed ${esc(passed.join(', '))}` : up || st1.p === st0.p ? 'Rank' : `${st1.p > st0.p ? '+' : '-'}${Math.abs(st1.p - st0.p)} points`}</div></div>`;
   const ac = $('#end .ac'), nx = $('#eNx'), re = $('#eRe'), sh = $('#eShop'); ac.classList.toggle('n4', !!next); nx.hidden = !next; if (next) nx.textContent = `Next: ${next.name}`; re.className = next ? 'alt' : 'go';
   sh.textContent = part ? 'Fit it now' : 'Workshop'; sh.onclick = e => { e.stopPropagation(); c.audio.play('tick'); if (part && c.me.build[part[0]] !== part[1]) c.shop(part[0], part[1]); else c.shop(); };
   c.show('end');
@@ -105,7 +105,7 @@ export function hero(dt, wp, wt, port) {
 /* ---------- the crate ---------- */
 function reveal() { const me = c.me; E.phase = 'reveal'; const fast = (me.crates || 0) >= 3; me.crates = (me.crates || 0) + 1; c.store();
   X = { t: 0, open: -1, hit: 0, landed: false, fast, drop: fast ? .3 : .45, auto: fast ? .25 : 1.6, part: E.part, fin: E.fin, card: false, lv: E.lv1 > E.lv0 ? E.lv1 : 0 };
-  const nb = X.part ? { ...me.build, [X.part[0]]: X.part[1] } : { ...me.build }; if (X.fin && !X.fin.on) nb.fin = X.fin.c;
+  const nb = X.part ? { ...me.build, [X.part[0]]: X.part[1] } : { ...me.build }; if (X.fin && !X.fin.on && !X.part) nb.fin = X.fin.c; // a finish you do not wear yet is previewed only on its own
   c.setMode('reveal'); c.setHall(true); c.stage(nb); const r = c.show3; r.g.visible = false; r.ex = 0;
   for (const k in r.top.userData.parts) { const o = r.top.userData.parts[k]; o.userData.q = [0, 0, 0, 1]; o.position.set(0, 0, 0); o.scale.setScalar(1); }
   const p = X.part; $('#xr').classList.remove('card'); $('#xt').textContent = '';
@@ -120,7 +120,7 @@ function reveal() { const me = c.me; E.phase = 'reveal'; const fast = (me.crates
 function tapCrate() { if (!X) return; c.audio.init(); if (X.open < 0) { if (!X.landed) X.t = X.drop; open(); } else if (!X.card) X.open = Math.max(X.open, .9); }
 function open() { if (X.open >= 0) return; X.open = 0; X.hit = 1; $('#xt').textContent = ''; c.fx({ flash: .6, shake: .2 }); c.audio.play('burst', .85); c.audio.play('thunder', .5); c.audio.play('cheer', .45); c.vib([50, 30, 90]); c.sparks.userData.emit(0, .4, 0, 100); c.hall.spark.intensity = 120; }
 function unhide() { const r = c.show3; if (!r) return; r.g.visible = true; r.lean.visible = true; for (const k in r.top.userData.parts) r.top.userData.parts[k].visible = true; X = null; }
-function leave() { unhide(); c.setHall(false); c.setMode('end'); E.t = Math.max(E.t, E.beat); full(); }
+function leave() { unhide(); c.setHall(false); c.setMode('end'); if (E.fin?.on) c.refit(); E.t = Math.max(E.t, E.beat); full(); }
 // called every frame in the hall while the crate is on stage
 export function hall(dt, wp, wt, port) {
   if (!X) return; const t0 = X.t; X.t += dt; X.hit *= Math.exp(-dt * 5); const r = c.show3;
