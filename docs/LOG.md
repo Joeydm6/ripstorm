@@ -2,6 +2,11 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Milestone 1, gift live, 24 December
+Found: no friend's name or code in tracked files or the history. Commits would have carried Joey's work e-mail, so this repo now commits with his GitHub noreply address. Pages can only serve the repo root or docs/, so public/ needs a workflow.
+Changed: public repo joeydm6/ripstorm, Pages deploys public/ through `.github/workflows/pages.yml`. `tools/check_private.py` runs as pre-push hook and blocks private/, names and codes in files or history (tested with a planted name). `gift_test.py` takes the live URL.
+Result: all eight codes open on https://joeydm6.github.io/ripstorm/, crate, pick and menu look the same as local. Load to "Tap to start" with a software GPU: 8.7 s on fast 4G, 7.2 s on slow 4G, 0.25 MB before the tap. Trailer has its index up front and the server answers range requests, which Safari needs. Not yet checked on a real S23 or iPhone. Pages actions warn that Node 20 is deprecated; harmless for now.
+
 ## 0.5, 24 December
 Gift crate with encrypted cards, personal finishes, 22 second trailer. All eight codes open. Gift tops win 40 to 62% against each other.
 

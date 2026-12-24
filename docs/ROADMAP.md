@@ -8,9 +8,9 @@ Publish `public/` with GitHub Pages. Run `private/whatsapp.py <url>` for the mes
 
 Done when:
 - [ ] The site opens on an S23 and an iPhone in under 10 seconds on 4G
-- [ ] `python3 tools/gift_test.py` passes for all eight codes against the live files
+- [x] `python3 tools/gift_test.py https://joeydm6.github.io/ripstorm/` passes for all eight codes against the live files
 - [ ] Trailer plays inside the card on an iPhone
-- [ ] No friend's name is readable in the public code
+- [x] No friend's name is readable in the public code (`tools/check_private.py`, also the pre-push hook)
 
 ## 2. Accounts and cloud save
 
