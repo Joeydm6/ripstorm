@@ -1,0 +1,139 @@
+// Momentum after a match: the victory shot, the crate for drops and level ups, finishes per level, XP and the climb.
+// Draws nothing in a fight. Everything here runs on the end screen, in the hall or in menus.
+import * as P from './parts.js';
+const $ = s => document.querySelector(s), cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ease = k => 1 - (1 - k) ** 3;
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+export const XPL = 250; // xp per level, matches level() in game.js
+
+// one finish per level: paint, light seams and gem. Looks only, never power.
+export const FIN = [[2, 'Arc', '#2f8cff'], [3, 'Volt', '#f5e90a'], [4, 'Seaglass', '#3dffc8'], [5, 'Crimson', '#ff2d4b'], [6, 'Frost', '#e4f9ff'], [7, 'Lime', '#9dff2e'], [8, 'Cobalt', '#2a5bff'], [9, 'Ion', '#18e0ff'], [10, 'Signal', '#ff6a1a'], [11, 'Halogen', '#fff3b0'], [12, 'Chrome', '#ffffff']].map(([lv, n, c]) => ({ lv, n, c }));
+const LVSCRAP = 50; // past the last finish a level gives scrap
+
+let c = null, E = null, X = null, crateG = null, beam = null; // crate group and its light beam, found in the hall
+export function init(ctx) {
+  c = ctx; crateG = c.hall.scene.children.find(o => o.userData && o.userData.core); beam = c.hall.scene.children.find(o => o.material?.uniforms?.a && o.position.y === 6)?.material.uniforms.a || null;
+  const me = c.me; me.crates ||= 0; pf(); if (!me.lb) { const s = standing(me); me.lb = { p: s.p, r: s.r }; }
+  // the reveal screen and the extra end button live here, so the shared files stay small
+  const x = document.createElement('div'); x.className = 'scr'; x.id = 'xr';
+  x.innerHTML = '<b id="xt"></b><div class="rc"><span class="tag" id="xk"></span><h1 id="xn"></h1><p id="xp"></p><div class="st" id="xs"></div><div id="xl"></div><div class="ac"><button class="go" id="xFit">Fit it now</button><button class="alt" id="xOn">Continue</button></div></div>';
+  $('#end').after(x);
+  const nx = document.createElement('button'); nx.className = 'go'; nx.id = 'eNx'; $('#end .ac').prepend(nx);
+  x.onclick = e => { if (e.target.closest('button')) return; tapCrate(); };
+  $('#end').addEventListener('click', e => { if (E && E.phase === 'beat' && !e.target.closest('button')) E.t = Math.max(E.t, E.beat - .02); });
+  const fins = document.createElement('div'); fins.id = 'fins'; $('#shop .scrl').append(fins);
+  btn('#eNx', () => E?.next && c.start(E.next)); btn('#xOn', leave); btn('#xFit', () => { const p = X.part; unhide(); c.shop(p[0], p[1]); });
+}
+const btn = (s, f) => { $(s).onclick = e => { e.stopPropagation(); c.audio.init(); c.audio.play('tick', .8); f(); }; };
+
+/* ---------- finishes ---------- */
+// a gift top arrives with a personal finish: remember it so a level finish never takes it away
+function pf() { const me = c.me; if (me.gift && me.build.fin && !me.pfin && !FIN.some(f => f.c === me.build.fin)) me.pfin = me.build.fin; }
+export const finsOwned = () => { const lv = c.level(); return [{ n: 'Factory', c: null }, ...(c.me.pfin ? [{ n: 'Personal', c: c.me.pfin }] : []), ...FIN.filter(f => f.lv <= lv)]; };
+export function fins() { pf(); const me = c.me, lv = c.level(), own = finsOwned(), nx = FIN.find(f => f.lv > lv), cur = me.build.fin || null;
+  $('#fins').innerHTML = `<h4>Finish <span>Looks only</span></h4><div class="sw">${own.map((f, i) => `<button data-i="${i}" aria-pressed="${f.c === cur}" aria-label="${f.n} finish" style="--c:${f.c || '#cfdcdc'}"><i class="${f.c ? '' : 'fac'}"></i><span>${f.n}</span></button>`).join('')}${nx ? `<button disabled style="--c:${nx.c}"><i></i><span>Level ${nx.lv}</span></button>` : ''}</div>`;
+  document.querySelectorAll('#fins [data-i]').forEach(b => b.onclick = () => { c.audio.play('servo', .6); const f = own[+b.dataset.i], nb = { ...me.build }; if (f.c) nb.fin = f.c; else delete nb.fin; me.build = nb; c.store(); c.restage(); fins(); }); }
+
+/* ---------- xp ---------- */
+const xpOf = xp => ({ lv: 1 + Math.floor(xp / XPL), k: (xp % XPL) / XPL, left: XPL - xp % XPL });
+export const xpBar = xp => `<i class="xpb" title="${XPL - xp % XPL} XP to level ${2 + Math.floor(xp / XPL)}"><u style="width:${(xp % XPL) / XPL * 100}%"></u></i>`;
+
+/* ---------- the table: rivals hold their points, beating one puts you above them ---------- */
+const RB = r => 400 + Math.round(r.skill * 900);
+export function standing(me) { const beat = P.RIVALS.filter(r => me.riv[r.id]?.w), floor = beat.length ? Math.max(...beat.map(RB)) + 15 : 300, p = Math.max(floor, floor + me.w * 15 + me.best * 5 - me.l * 5);
+  const rows = P.RIVALS.map(r => ({ id: r.id, n: r.name, t: r.top, p: RB(r) })).concat({ id: 'me', n: me.name, t: me.top, p, me: 1 }).sort((a, b) => b.p - a.p || (a.me ? -1 : 1));
+  return { p, r: rows.findIndex(x => x.me) + 1, rows }; }
+const rowsHTML = rows => rows.map((r, i) => `<li data-id="${r.id}" class="${r.me ? 'me' : ''}"><b>${i + 1}</b><span>${esc(r.n)}<small>${esc(r.t)}</small></span><em>${r.p}</em></li>`).join('');
+export function board() { const me = c.me, s = standing(me), was = me.lb || { p: 300, r: P.RIVALS.length + 1 }, bl = $('#bl'); me.lb = { p: s.p, r: s.r }; c.store();
+  $('#bs').innerHTML = [['Won', me.w], ['Lost', me.l], ['Streak', me.streak], ['Best streak', me.best]].map(([a, b]) => `<div><b>${b}</b>${a}</div>`).join('');
+  $('#bc')?.remove(); if (!was || (was.r <= s.r && was.p >= s.p)) { bl.innerHTML = rowsHTML(s.rows); return; }
+  // replay the climb since the last look: old order first, then every row slides to its new place
+  const old = s.rows.map(r => r.me ? { ...r, p: was.p } : r).sort((a, b) => b.p - a.p || (a.me ? -1 : 1)), passed = s.rows.slice(s.r).filter(r => old.findIndex(o => o.id === r.id) < old.findIndex(o => o.me)).map(r => r.n);
+  bl.innerHTML = rowsHTML(old); const note = document.createElement('p'); note.id = 'bc'; note.className = 'climb'; note.textContent = passed.length ? `Up ${passed.length}. Passed ${passed.join(', ')}.` : `+${s.p - was.p} points`; bl.before(note);
+  setTimeout(() => { if (!bl.isConnected || !$('#board').classList.contains('on')) { bl.innerHTML = rowsHTML(s.rows); return; } const y0 = {}; bl.querySelectorAll('li').forEach(li => y0[li.dataset.id] = li.getBoundingClientRect().top); bl.innerHTML = rowsHTML(s.rows);
+    bl.querySelectorAll('li').forEach(li => { const d = y0[li.dataset.id] - li.getBoundingClientRect().top; if (!d) return; li.style.transition = 'none'; li.style.transform = `translateY(${d}px)`; requestAnimationFrame(() => requestAnimationFrame(() => { li.style.transition = ''; li.style.transform = ''; })); });
+    const m = bl.querySelector('.me'); m?.classList.add('up'); const em = m?.querySelector('em'); if (em) { let t0 = 0; const run = n => { t0 ||= n; const k = cl((n - t0) / 900); em.textContent = Math.round(was.p + (s.p - was.p) * ease(k)); if (k < 1) requestAnimationFrame(run); }; requestAnimationFrame(run); } if (passed.length) { c.audio.play('lock', .7); c.audio.play('cheer', .35); c.vib(25); } }, 450); }
+
+/* ---------- end of a match ---------- */
+export function end(won, why) {
+  const me = c.me, foe = c.foe, pts = c.pts, i = P.RIVALS.indexOf(foe), v = me.riv[foe.id] ??= { w: 0, l: 0 }, lv0 = c.level(), xp0 = me.xp, st0 = standing(me); pf();
+  let part = null, scrap = won ? 60 + Math.round(foe.skill * 50) : 25; const gain = won ? 100 : 40;
+  if (won) { me.w++; v.w++; me.streak++; me.best = Math.max(me.best, me.streak); const no = c.S.SLOTS.flatMap(s => P.FAM.filter(a => !c.have(s, a)).map(a => [s, a])), fav = no.filter(([s, a]) => foe.build[s] === a), pool = fav.length ? fav : no; if (pool.length && (me.w <= 6 || Math.random() < .5)) { part = pool[Math.random() * pool.length | 0]; me.owned[part[0]].push(part[1]); } }
+  else { me.l++; v.l++; me.streak = 0; }
+  me.xp += gain; me.scrap += scrap; const lv1 = c.level(); let fin = null, bonus = 0;
+  if (lv1 > lv0) { fin = FIN.find(f => f.lv === lv1) || null; if (fin) { fin = { ...fin, on: !me.pfin || me.build.fin !== me.pfin }; if (fin.on) me.build = { ...me.build, fin: fin.c }; } else { bonus = LVSCRAP; me.scrap += bonus; } }
+  const open = k => !k || !!me.riv[P.RIVALS[k - 1].id]?.w, unl = won && v.w === 1 && P.RIVALS[i + 1] ? P.RIVALS[i + 1] : null;
+  const next = won ? unl || P.RIVALS.find((r, k) => r !== foe && open(k) && !me.riv[r.id]?.w) || null : null, st1 = standing(me); c.store();
+  E = { won, part, scrap, gain, xp0, lv0, lv1, fin, bonus, unl, next, st0, st1, t: 0, ht: 0, phase: 'beat', crate: !!(part || lv1 > lv0), a0: null, xpGo: 0 };
+  E.beat = (won ? 2.3 : 1.5) + (lv1 > lv0 ? .5 : 0);
+  const e = $('#end'); e.className = 'scr beat' + (won ? ' won' : ''); $('#et').textContent = won ? 'Victory' : 'Defeat'; $('#et').className = won ? 'won' : '';
+  $('#es').textContent = `${pts[0]} to ${pts[1]} against ${foe.name}. ${why}`;
+  const x = xpOf(xp0), up = st1.r < st0.r, at = (s, id) => s.rows.findIndex(o => o.id === id), passed = P.RIVALS.filter(r => at(st0, r.id) < st0.r - 1 && at(st1, r.id) > st1.r - 1).map(r => r.name);
+  $('#rw').innerHTML = (unl ? `<div class="unl"><figure><img src="img/slagring-${unl.build.slagring}.webp" alt=""></figure><span><small>Rival unlocked</small><b>${esc(unl.name)}</b>${esc(unl.top)}. ${esc(unl.line)}</span></div>` : '')
+    + `<div class="xpw"><span>Level <b id="xlv">${x.lv}</b></span><em>+${gain} XP</em><i class="xpb big"><u id="xb" style="width:${x.k * 100}%"></u></i><small id="xto">${x.left} to level ${x.lv + 1}</small></div>`
+    + `<div class="chips"><div><b>+${scrap + bonus}</b>Scrap</div><div class="${up ? 'up' : ''}"><b>${up ? `${st0.r}<i>&#9656;</i>${st1.r}` : '#' + st1.r}</b>${passed.length ? `Passed ${esc(passed.join(', '))}` : up ? 'Rank' : st1.p === st0.p ? 'Rank' : `Rank, ${st1.p > st0.p ? '+' : '-'}${Math.abs(st1.p - st0.p)} points`}</div></div>`;
+  const ac = $('#end .ac'), nx = $('#eNx'), re = $('#eRe'), sh = $('#eShop'); ac.classList.toggle('n4', !!next); nx.hidden = !next; if (next) nx.textContent = `Next: ${next.name}`; re.className = next ? 'alt' : 'go';
+  sh.textContent = part ? 'Fit it now' : 'Workshop'; sh.onclick = e => { e.stopPropagation(); c.audio.play('tick'); if (part && c.me.build[part[0]] !== part[1]) c.shop(part[0], part[1]); else c.shop(); };
+  c.show('end');
+  if (won) { c.audio.crowd(.42); c.dress.cheer(1.3); c.audio.play('cheer', 1); c.fx({ flash: .6 }); }
+}
+// the end screen after the crate, or straight after the beat: everything you can do next
+function full() { if (!E) return; E.phase = 'full'; const e = $('#end'); e.classList.remove('beat'); e.classList.add('full'); c.show('end');
+  if (E.lv1 > E.lv0) { const x = xpOf(c.me.xp), b = $('#xb'); b.style.transition = 'none'; b.style.width = '0%'; $('#xlv').textContent = x.lv; $('#xto').textContent = `${x.left} to level ${x.lv + 1}`; $('#end .xpw').classList.remove('lvup'); void b.offsetWidth; b.style.transition = ''; b.style.width = x.k * 100 + '%'; }
+  if (E.unl) setTimeout(() => { if (E?.phase === 'full' && c.mode === 'end') { c.audio.play('lock', 1); c.audio.play('thunder', .45); c.vib(30); } }, 650); }
+
+// called every frame on the end screen; returns true while it owns the camera
+export function hero(dt, wp, wt, port) {
+  if (!E || E.phase === 'reveal') return false; const t0 = E.t; E.t += dt; E.ht += dt;
+  if (t0 < .45 && E.t >= .45) { const x = xpOf(c.me.xp), lv = E.lv1 > E.lv0; $('#end .xpw')?.classList.add('in'); const b = $('#xb'); if (b) b.style.width = (lv ? 100 : x.k * 100) + '%'; if (!lv && $('#xto')) $('#xto').textContent = `${x.left} to level ${x.lv + 1}`; c.audio.play('servo', .5, 1.4); }
+  if (E.lv1 > E.lv0 && t0 < 1.5 && E.t >= 1.5) { const w = $('#end .xpw'); w?.classList.add('lvup'); if ($('#xlv')) $('#xlv').textContent = E.lv1; if ($('#xto')) $('#xto').textContent = 'Level up'; c.audio.play('lock', 1); c.audio.play('big1', .5, 1.2); c.fx({ flash: .5 }); c.vib(40); }
+  if (E.phase === 'beat' && E.t >= E.beat) { if (E.crate) reveal(); else full(); }
+  if (!E.won || !c.F) return false;
+  const F = c.F, w = c.rigs[0], o = F.tops[1], s = F.tops[0], k = E.ht;
+  if (!w || !s.alive) return false;
+  const x = w.g.position.x, y = w.g.position.y, z = w.g.position.z;
+  if (E.a0 === null) { const ox = o.rx ?? o.x, oz = o.rz ?? o.z; let dx = x - ox, dz = z - oz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const r = Math.hypot(x, z) || 1; dx -= x / r * .55; dz -= z / r * .55; E.a0 = Math.atan2(dz, dx); c.ring(x, y - .2, z, 3); c.sparks.userData.emit(x, y + .3, z, 60); }
+  // the winner stands tall, spins hard and its seams burn; the beaten top lies behind it
+  w.a += dt * 26; w.top.rotation.y = -w.a; w.lean.rotation.set(Math.sin(k * 6) * .035, 0, Math.cos(k * 6) * .035); w.aura.userData.tick(c.clock, .5 + .12 * Math.sin(k * 3)); w.blur.userData.tick(c.clock, .4);
+  c.light(x, y + 2.2, z, 16 + 8 * Math.sin(k * 2.2));
+  if (Math.random() < dt * 3) { const a = Math.random() * 6.28; c.sparks.userData.emit(x + Math.cos(a) * .7, y + .15, z + Math.sin(a) * .7, 4, a); }
+  const a = E.a0 - .4 + k * .08, D = port ? 11 : 7.4, h = port ? 3.3 : 2.0;
+  wp.set(x + Math.cos(a) * D, y + h, z + Math.sin(a) * D); wt.set(x, y + (port ? -2.1 : .2), z);
+  if (!port) { const rx = -Math.sin(a), rz = Math.cos(a); wt.x += rx * 2.6; wt.z += rz * 2.6; }
+  return true;
+}
+
+/* ---------- the crate ---------- */
+function reveal() { const me = c.me; E.phase = 'reveal'; const fast = (me.crates || 0) >= 3; me.crates = (me.crates || 0) + 1; c.store();
+  X = { t: 0, open: -1, hit: 0, landed: false, fast, drop: fast ? .3 : .45, auto: fast ? .25 : 1.6, part: E.part, fin: E.fin, card: false, lv: E.lv1 > E.lv0 ? E.lv1 : 0 };
+  const nb = X.part ? { ...me.build, [X.part[0]]: X.part[1] } : { ...me.build }; if (X.fin && !X.fin.on) nb.fin = X.fin.c;
+  c.setMode('reveal'); c.setHall(true); c.stage(nb); const r = c.show3; r.g.visible = false; r.ex = 0;
+  for (const k in r.top.userData.parts) { const o = r.top.userData.parts[k]; o.userData.q = [0, 0, 0, 1]; o.position.set(0, 0, 0); o.scale.setScalar(1); }
+  const p = X.part; $('#xr').classList.remove('card'); $('#xt').textContent = '';
+  $('#xk').textContent = p ? `New ${P.SLOT[p[0]].toLowerCase()}` : `Level ${X.lv}`; $('#xn').textContent = p ? P.PART[p[0]][p[1]].n : X.fin ? X.fin.n : 'Level up';
+  $('#xp').textContent = p ? P.PART[p[0]][p[1]].t : X.fin ? (X.fin.on ? 'A new finish, fitted. Looks only.' : 'A new finish. Wear it from the workshop.') : `+${E.bonus} scrap for reaching level ${X.lv}.`;
+  $('#xs').innerHTML = p ? c.bars(nb, me.build) : ''; $('#xs').hidden = !p;
+  $('#xl').innerHTML = (p && X.lv ? `<div class="lvr"><i style="--c:${X.fin?.c || 'var(--volt)'}"></i><span>Level ${X.lv}</span><b>${X.fin ? X.fin.n + ' finish' : '+' + E.bonus + ' scrap'}</b></div>` : '')
+    + (!p && X.fin ? `<div class="sw sm">${finsOwned().map(f => `<i class="${f.c === X.fin.c ? 'o' : ''}${f.c ? '' : ' fac'}" style="--c:${f.c || '#cfdcdc'}"></i>`).join('')}</div>` : '');
+  $('#xFit').hidden = !p; $('#xOn').className = p ? 'alt' : 'go'; $('#xr .ac').classList.toggle('one', !p);
+  c.show('xr'); c.audio.crowd(0); c.audio.play('servo', .6, .8);
+}
+function tapCrate() { if (!X) return; c.audio.init(); if (X.open < 0) { if (!X.landed) X.t = X.drop; open(); } else if (!X.card) X.open = Math.max(X.open, .9); }
+function open() { if (X.open >= 0) return; X.open = 0; X.hit = 1; $('#xt').textContent = ''; c.fx({ flash: .6, shake: .2 }); c.audio.play('burst', .85); c.audio.play('thunder', .5); c.audio.play('cheer', .45); c.vib([50, 30, 90]); c.sparks.userData.emit(0, .4, 0, 100); c.hall.spark.intensity = 120; }
+function unhide() { const r = c.show3; if (!r) return; r.g.visible = true; r.lean.visible = true; for (const k in r.top.userData.parts) r.top.userData.parts[k].visible = true; X = null; }
+function leave() { unhide(); c.setHall(false); c.setMode('end'); E.t = Math.max(E.t, E.beat); full(); }
+// called every frame in the hall while the crate is on stage
+export function hall(dt, wp, wt, port) {
+  if (!X) return; const t0 = X.t; X.t += dt; X.hit *= Math.exp(-dt * 5); const r = c.show3;
+  if (!X.landed && X.t >= X.drop) { X.landed = true; X.hit = .8; c.fx({ shake: .3 }); c.audio.play('big0', .9, .8); c.audio.play('lock', 1, .7); c.vib(40); c.hall.spark.intensity = 100; for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; c.sparks.userData.emit(Math.cos(a) * 1.3, -.85, Math.sin(a) * 1.3, 7, a); } if (!X.fast) $('#xt').textContent = 'Tap to open'; }
+  if (X.landed && X.open < 0 && X.t >= X.drop + X.auto) open();
+  if (X.open >= 0) X.open += dt;
+  const k = X.open >= 0 ? cl(X.open / 1.1) || .001 : 0; c.hall.crate({ k, hit: X.hit, t: c.clock });
+  if (crateG) { const u = cl(X.t / X.drop); crateG.position.y += 7 * (1 - u * u); if (X.open > .5) { const f = 1 - .7 * cl((X.open - .5) / .8); crateG.userData.core.intensity *= f; if (beam) beam.value *= f; } }
+  if (r) { const q = cl((X.open - .12) / .8), part = X.part?.[0]; r.g.visible = X.open > .1; r.g.position.set(0, -1.4 + 1.5 * ease(q), 0);
+    if (part) { r.pose(dt, 'part', part); for (const s in r.top.userData.parts) r.top.userData.parts[s].visible = s === part; } else r.pose(dt, 'join');
+    r.aura.userData.tick(c.clock, X.open > 0 ? cl(1.2 - X.open * .4, .35, 1) : 0); c.hall.holo(X.open > .6 && part ? 1 : 0); }
+  if (!X.card && X.open > (X.fast ? .55 : .8)) { X.card = true; $('#xr').classList.add('card'); c.audio.play('lock', .8, 1.2); }
+  const o = Math.sin(c.clock * .22) * .2 + .15, D = (port ? 11.2 : 8.4) - Math.min(.8, Math.max(0, X.open) * .8);
+  wp.set(Math.sin(o) * D, port ? 2.6 : 2.1, Math.cos(o) * D); wt.set(port ? 0 : 2.0, port ? -1.7 : -.05, 0);
+}
+export const state = () => ({ E, X });
