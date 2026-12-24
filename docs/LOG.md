@@ -2,6 +2,11 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Five arenas, 24 December
+Found: only the storm arena existed. The first arena branch left Cloud Deck and The Sinkhole as empty placeholders.
+Changed: added storm Platform 7, frozen Rime Shelf, tropical Reef, jungle Sinkhole and high-altitude Cloud Deck, each with a separate bowl, environment, lights and crowd. Rivals now take fights to their own arena. Bowl rules add a subtle ridge and ice slip, coral roughness, a deep high rim and a low deck rim.
+Result: starter balance samples stayed within 45 to 55% on Platform, Reef, Sinkhole and Cloud Deck. Rime's first ridge was too strong and pushed Attack to 58%, so it was reduced to a gentle ridge before integration. The automated arena screenshot tour stalled in this environment before producing its sheets.
+
 ## Playtest, 24 December
 Found: black/blue flash frames after heavy hits (bloom overflow suspected), shaders compile mid-fight when auto quality drops bloom, hit sounds live below 100 Hz and clip so phones play thin tinks, tuning choice hidden below the fold, score unreadable, Fit it now and leaderboard broken, tilt is a trap and start position does nothing, comebacks rare. Full list and ranked ideas in `docs/PLAYTEST.md`.
 Changed: nothing in the game yet.

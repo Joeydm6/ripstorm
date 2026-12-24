@@ -7,6 +7,7 @@ import { buildHall, dressArena } from './sets.js';
 import * as R from './reward.js';
 import { Rip } from './rip.js';
 import { makeFinish, teeter } from './finish.js';
+import { arenas, homeOf, arenaName } from './arenas.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -18,6 +19,7 @@ const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches, HUE = K.WO
 K.setQuality(.46);
 const ren = K.makeRenderer($('#gl')), cam = new T.PerspectiveCamera(40, 1, .1, 90), scene = K.buildWorld(ren, W), hall = buildHall(scene.environment), dress = dressArena(scene); K.setTone(ren, W); scene.userData.key.shadow.mapSize.set(1024, 1024);
 Object.assign(scene.userData.key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 }); scene.userData.key.shadow.camera.updateProjectionMatrix();
+const AR = arenas(ren, cam, scene, dress); // every rival fights in its own arena
 let PR = Math.min(devicePixelRatio || 1, 2), bloomOn = true;
 const rp = new RenderPass(scene, cam), comp = new EffectComposer(ren, new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4 })), bloom = new UnrealBloomPass(new T.Vector2(4, 4), .26, .35, 1.35); comp.addPass(rp); comp.addPass(bloom); comp.addPass(new OutputPass());
 const add3 = o => { o.frustumCulled = false; scene.add(o); return o; }, glowM = (o = {}) => new T.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, ...o });
@@ -113,8 +115,8 @@ function home() { mode = 'home'; setHall(false); setRigs(me.build); top0(); $('#
 click('.back', home); click('#gCpu', rivals); click('#gShop', () => shop()); click('#gBoard', board); click('#gSet', settings); click('#gFriend', () => { mode = 'panel'; show('friends'); });
 
 /* ---------- rivals ---------- */
-function rivals() { mode = 'panel'; $('#rl').innerHTML = P.RIVALS.map((r, i) => { const open = !i || me.riv[P.RIVALS[i - 1].id]?.w, v = me.riv[r.id] || { w: 0, l: 0 }; return `<button data-r="${i}" ${open ? '' : 'disabled'}><img src="img/slagring-${r.build.slagring}.webp" alt=""><span><b>${r.name}</b>${open ? esc(r.line) : `Beat ${P.RIVALS[i - 1].name} first`}</span><em>${v.w + v.l ? `${v.w} - ${v.l}` : open ? 'New' : 'Locked'}</em></button>`; }).join(''); show('rivals'); click('#rl button', b => start(P.RIVALS[+b.dataset.r])); }
-function start(r) { foe = r; pts = [0, 0]; round = 1; tune = [{ ...S.NEUTRAL }, { ...S.NEUTRAL }]; prev = { ...S.NEUTRAL }; log = null; setHall(false); setRigs(me.build, r.build); versus(); }
+function rivals() { mode = 'panel'; $('#rl').innerHTML = P.RIVALS.map((r, i) => { const open = !i || me.riv[P.RIVALS[i - 1].id]?.w, v = me.riv[r.id] || { w: 0, l: 0 }; return `<button data-r="${i}" ${open ? '' : 'disabled'}><img src="img/slagring-${r.build.slagring}.webp" alt=""><span><b>${r.name}</b>${open ? esc(r.line) : `Beat ${P.RIVALS[i - 1].name} first`}<i class="ar">${arenaName(r)}</i></span><em>${v.w + v.l ? `${v.w} - ${v.l}` : open ? 'New' : 'Locked'}</em></button>`; }).join(''); show('rivals'); click('#rl button', b => start(P.RIVALS[+b.dataset.r])); }
+function start(r) { AR.use(homeOf(r)); foe = r; pts = [0, 0]; round = 1; tune = [{ ...S.NEUTRAL }, { ...S.NEUTRAL }]; prev = { ...S.NEUTRAL }; log = null; setHall(false); setRigs(me.build, r.build); versus(); }
 function versus() { mode = 'vs'; vsT = 0; F = null; rigs.forEach(r => r.reset()); $('#va').textContent = me.top; $('#vb').textContent = foe.top; $('#vc').textContent = me.name; $('#vd').textContent = foe.name; $('#rv').textContent = foe.name; $('#yn').textContent = me.name; show('vs'); audio.music('battle'); audio.crowd(.32); dress.board(me.name, foe.name, 0, 0); dress.cheer(1.1); audio.play('cheer', .6); audio.play('big1', .7); flash = .7; }
 
 /* ---------- scouting and tuning ---------- */
@@ -147,7 +149,7 @@ function stepReplay(dt) { if (!rep) return fin.step(dt); const p = rep.t; rep.t 
 $('#rep').onclick = () => mode === 'replay' && finish();
 // spin out and ring out replays, and the edge catch teeter, live in finish.js
 const fin = makeFinish({ K, cam, wp, wt, sparks, hitL, audio, dress, ringAt, scratch, finish, show, pop, feed: (i, t) => feed(i, t), names: () => [me.name, foe.name], get F() { return F; }, get hist() { return hist; }, get rigs() { return rigs; }, get clock() { return clock; }, set mode(v) { mode = v; }, fx: { set slow(v) { slow = v; }, set zoom(v) { zoom = v; }, set hitI(v) { hitI = v; }, set shake(v) { shake = v; }, set flash(v) { flash = v; }, set cut(v) { cut = v; } } });
-function launch(l) { hist = []; seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0; const R = S.mulberry(seed ^ 77), mine = { ...l, pos: aim.pos, tilt: aim.tilt }, rivalLaunch = S.cpuLaunch(R, foe.skill); F = S.createFight([{ type: me.build, tune: tune[0], launch: mine }, { type: foe.build, tune: tune[1], launch: rivalLaunch }], seed); F.launch = mine; F.rivalLaunch = rivalLaunch; mode = 'fight'; gunT = 0; pull = 1; shake = .22; fovK = 1; acc = evi = 0; ts = 1; stop = slow = endT = 0; zoom = .8; log = { hits: [0, 0], big: [0, 0] }; $('#rt').textContent = ''; show('hud'); audio.play('rip', 1); vib(30); slow = rip.go(F, l); $('#rot').style.opacity = 0; }
+function launch(l) { hist = []; seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0; const R = S.mulberry(seed ^ 77), mine = { ...l, pos: aim.pos, tilt: aim.tilt }, rivalLaunch = S.cpuLaunch(R, foe.skill); F = S.createFight([{ type: me.build, tune: tune[0], launch: mine }, { type: foe.build, tune: tune[1], launch: rivalLaunch }], seed, AR.bowl); F.launch = mine; F.rivalLaunch = rivalLaunch; mode = 'fight'; gunT = 0; pull = 1; shake = .22; fovK = 1; acc = evi = 0; ts = 1; stop = slow = endT = 0; zoom = .8; log = { hits: [0, 0], big: [0, 0] }; $('#rt').textContent = ''; show('hud'); audio.play('rip', 1); vib(30); slow = rip.go(F, l); $('#rot').style.opacity = 0; }
 
 /* ---------- fight events ---------- */
 // scratches the hits leave on the bowl, recycled so they never pile up
@@ -227,7 +229,7 @@ function frame(dt) { clock += dt; const port = cam.aspect < 1, far = port ? 1.5 
     else if (mode === 'end' && R.hero(dt, wp, wt, port)) k = 1 - Math.exp(-dt * 2.4);
     else if (F) { { const a = Math.atan2(F.tops[1].x - F.tops[0].x, F.tops[1].z - F.tops[0].z) + Math.PI / 2; let q = (a - orbit) % Math.PI; if (q > Math.PI / 2) q -= Math.PI; if (q < -Math.PI / 2) q += Math.PI; orbit += cl(q * .7, -.55, .55) * dt; } let x = 0, z = 0, n = 0; F.tops.forEach(s => { const q = s.alive || endT < 1 ? 1 : .3; x += s.x * q; z += s.z * q; n += q; }); x /= n; z /= n; const sp = Math.hypot(F.tops[0].x - F.tops[1].x, F.tops[0].z - F.tops[1].z), d = (port ? 6 + sp * .62 : 5.8 + sp * .78) * zoom * far * (F.over ? .85 : 1), el = port ? .56 : .34; wp.set(x * .6 + Math.sin(orbit) * d * Math.cos(el), .4 + d * Math.sin(el), z * .6 + Math.cos(orbit) * d * Math.cos(el)); wt.set(x * .85, port ? .1 : .25, z * .85); k = 1 - Math.exp(-dt * 4.4); }
     k = rip.view(wp, wt, k, port, dt);
-    if (Math.random() < dt * .16 && !flash) { flash = .6; const r = scene.userData.arena.userData.rods, q = r[Math.random() * r.length | 0]; strike([q[0] + 3, 15, q[2] - 2], [q[0], q[1] + .9, q[2]], .11); if (mode === 'fight' || mode === 'aim') audio.play('thunder', .35); } }
+    if (Math.random() < dt * AR.zap && !flash) { flash = .6; const r = scene.userData.arena.userData.rods, q = r[Math.random() * r.length | 0]; strike([q[0] + 3, 15, q[2] - 2], [q[0], q[1] + .9, q[2]], .11); if (mode === 'fight' || mode === 'aim') audio.play('thunder', .35); } }
   mark.forEach((m, i) => { const r = rigs[i]; m.visible = !inHall && !!r && (mode === 'fight' || mode === 'aim' || mode === 'replay') && !r.dead; if (m.visible) { const q = Math.hypot(r.g.position.x, r.g.position.z); m.position.set(r.g.position.x, K.BOWL(q) - .86, r.g.position.z); const sl = .13 * q / 5.4; m.rotation.set(-r.g.position.z / (q || 1) * sl, 0, r.g.position.x / (q || 1) * sl); } });
   rings.forEach(m => { const u = m.userData; if (!m.visible) return; u.t += dt; const q = u.t / .38; if (q >= 1) { m.visible = false; return; } const s = u.s * (1 - (1 - q) ** 3); m.scale.set(s, s, 1); m.material.opacity = (1 - q) ** 2 * .55; });
   bolts.forEach(m => { const u = m.userData; if (!m.visible) return; u.t += dt; m.material.opacity = u.t < .05 || (u.t > .09 && u.t < .16) ? 1 : cl(.5 - u.t); if (u.t > .4) m.visible = false; });

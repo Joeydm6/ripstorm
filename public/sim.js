@@ -1,6 +1,8 @@
 // Ripstorm fight simulation. No rendering, fixed time step, all luck comes from one seed.
 export const DT = 1 / 120, RIM = 4.3 * 1.26, WIDE = 1.26, TOP_R = 1.08;
-export const BOWLS = { platform: { slope: .24, fric: .16, rim: 3.6 } };
+export const BOWLS = { platform: { slope: .24, fric: .16, rim: 3.6 },
+  // arena character: slope pulls to the middle, fric slows, rim is the ring out speed, rough kicks sideways at random, shake adds wobble, ridge [radius, width, push]
+  rime: { slope: .24, fric: .16, rim: 3.6, ridge: [3.3, .2, .12] }, reef: { slope: .24, fric: .2, rim: 3.6, rough: .9 }, sinkhole: { slope: .255, fric: .165, rim: 3.75 }, deck: { slope: .24, fric: .165, rim: 3.58 } };
 // mass, attack, defence, stamina loss, tip grip (how hard it hunts), clamp (burst resistance), core
 export const TYPES = {
   aanval: {"name": "Shearbolt", "style": "Attack", "mass": 1.112, "atk": 1.124, "def": 0.835, "loss": 0.995, "grip": 1.397, "clamp": 1.014, "core": "discharge"},
@@ -47,6 +49,7 @@ export function step(F) {
     // spin decay, faster when it wobbles or races around on a grippy tip
     T.spin -= DT * G.decay * lossK * (.0165 * s.loss * (1 + .5 * T.tiltK * .5) + .0045 * T.wob + .0011 * v * s.grip) * tired; T.wob = Math.max(0, T.wob - DT * (b.hoogtestuk === 'balans' ? .34 : .16) * T.spin);
     const g = 9.8 * B.slope * r / WIDE * .9; T.vx -= nx * g * DT; T.vz -= nz * g * DT;
+    if (B.ridge) { const d = r - B.ridge[0], w = B.ridge[1]; if (d * d < w * w) { const k = B.ridge[2] * Math.sign(d) * (1 - Math.abs(d) / w) * DT; T.vx += nx * k; T.vz += nz * k; } } if (B.rough && R() < DT * 6) { const a = R() * 6.283, k = B.rough * (.5 + R()); T.vx += Math.cos(a) * k; T.vz += Math.sin(a) * k; } if (B.shake && R() < DT * 4) T.wob = Math.min(1, T.wob + B.shake * R());
     // the tip bites and drives the top around the bowl
     const dr = G.drive * grip * T.spin * 2.0 * (r < 4.3 ? 1 : .35); T.vx += -nz * dr * DT; T.vz += nx * dr * DT;
     if (T.spin > .12) { let o = null, bd = 99; for (const u of tops) if (u.alive && u.team !== T.team) { const d = Math.hypot(u.x - T.x, u.z - T.z); if (d < bd) { bd = d; o = u; } } if (o) { const h = G.seek * (.75 + .55 * grip) * (.45 + T.spin); T.vx += (o.x - T.x) / bd * h * DT; T.vz += (o.z - T.z) / bd * h * DT;
@@ -93,4 +96,4 @@ export const EDGE = { lo: .75, hi: 1.6, keep: 1, cost: .02 };
 // the storm surge mostly feeds the top that is behind on spin, so rounds can turn
 export const STORM = { trail: .75, surge: .07 };
 export function cpuLaunch(R, skill = .6) { return { power: cl(.55 + skill * .35 + (R() - .5) * .3, .2, 1), straight: cl(.6 + skill * .3 + (R() - .5) * .3, .1, 1), tilt: R(), pos: R() * 2 - 1 }; }
-export function runFight(entries, seed) { const F = createFight(entries, seed); let g = 0; while (!F.over && g++ < 120 * 120) step(F); return F; }
+export function runFight(entries, seed, bowl) { const F = createFight(entries, seed, bowl); let g = 0; while (!F.over && g++ < 120 * 120) step(F); return F; }
