@@ -13,8 +13,7 @@ export const put = (g, x, y, z, ry = 0, s = 1, rx = 0, rz = 0) => { const o = ne
 export const std = (c, r = .6, m = 0, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...o });
 export const mesh = (g, m, o = {}) => { const x = new T.Mesh(g, m); x.castShadow = false; x.receiveShadow = !!o.rs; if (o.ro !== undefined) x.renderOrder = o.ro; return x; };
 // swaying foliage, flags and vines: the vertex moves more the further it is from its root
-export function sway(m, amp = .12, speed = 1.3, axis = 'y') { m.onBeforeCompile = s => { s.uniforms.uT = TIME; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>
-uniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
+export function sway(m, amp = .12, speed = 1.3, axis = 'y') { m.onBeforeCompile = s => { s.uniforms.uT = TIME; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>
 vec3 o0=modelMatrix[3].xyz;
 #ifdef USE_INSTANCING
 o0+=mat3(modelMatrix)*instanceMatrix[3].xyz;
