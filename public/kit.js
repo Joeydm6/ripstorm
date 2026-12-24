@@ -112,9 +112,11 @@ function sigil(arch) { const s = [], P = f => { const a = new THREE.Shape(); f(a
   if (arch === 'uithouding') { P(a => { a.absarc(0, 0, .22, .5, TAU - .3, false); a.absarc(0, 0, .15, TAU - .3, .5, true); }); P(a => a.absarc(0, 0, .065, 0, TAU)); }
   if (arch === 'balans') for (let i = 0; i < 2; i++) P(a => { const b = i * PI; a.absarc(0, 0, .22, b + .15, b + PI - .5, false); a.quadraticCurveTo(.02 * cos(b), .02 * sin(b), .1 * cos(b + .15), .1 * sin(b + .15)); a.closePath(); });
   return s; }
+// a personal finish: one colour for the painted parts, the light seams and the gem
+function finish(M, c) { if (!c) return M; const k = new THREE.Color(c); M.over.color.copy(k); M.glow.color.copy(k).lerp(new THREE.Color('#fff'), .25).multiplyScalar(2.2); M.gem.color.copy(k); M.gem.emissive.copy(k); return M; }
 export function buildTop(world, arch, own) {
   const U = own ? { value: 0 } : wearUniform; WU = U;
-  const B = typeof arch === 'string' ? Object.fromEntries(SLOTS.map(([s]) => [s, arch])) : arch, only = own && own.only, lib = {}, mt = a => lib[a] ??= mats(world, a);
+  const B = typeof arch === 'string' ? Object.fromEntries(SLOTS.map(([s]) => [s, arch])) : arch, only = own && own.only, lib = {}, mt = a => lib[a] ??= finish(mats(world, a), B.fin);
   const O = new THREE.Group(), G = new THREE.Group(), parts = {}; let M, F; const q0 = Q, fresh = [], pick = s => { arch = B[s]; F = FORM[arch]; M = mt(arch); if (only && only !== s) return false; const c = partCache.get(q0 + world + s + arch); if (c) { put(s, c); return false; } fresh.push([s, arch]); return true; }, put = (s, c) => { for (const [k, g] of c) { const m = new THREE.Mesh(g, mt(B[s])[k]); m.castShadow = m.receiveShadow = true; m.userData.k = k; parts[s].add(m); } }; O.add(G); G.scale.y = 1.16; G.position.y = .157; O.userData = { world, arch: B.slagring, build: B, parts, wear: U, inner: G }; WU = wearUniform;
   for (const [s] of SLOTS) { parts[s] = new THREE.Group(); parts[s].name = s; G.add(parts[s]); }
   const add = (slot, geo, mat) => { const m = geo.isObject3D ? geo : new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; parts[slot].add(m); return m; };
