@@ -6,7 +6,7 @@ Newest first. One entry per test round: what was found, what changed, what the r
 
 Found: the five worktrees needed integration in the shared game loop. The arena shader had a syntax error, wide layouts hid tuning and the storm stands put some fight frames above the draw-call budget.
 Changed: merged the physical rip, edge catch, trailing-top surge, finish replays, victory and reward crate, and five rival home arenas. Batched the storm grandstand lights, warmed both render paths, reduced peak impact lighting, added numerical scores and pull power in the round report, moved tuning forward, and replaced the normal and heavy impact samples.
-Result: desktop Chromium passed portrait and landscape match, reward reveal and part selection checks. A separate deterministic browser test covered edge catch, spin out, ring out and burst. Inspected launch, fight, report and reward screenshots. Real phones, speakers, 4G and iPhone trailer playback still need a device check.
+Result: desktop Chromium passed portrait and landscape match, reward reveal and part selection checks. A separate deterministic browser test covered edge catch, spin out, ring out and burst. Inspected launch, fight, report and reward screenshots. All five arenas stayed within budget in the sampled fight frames, peaking at 213 draw calls and 614k triangles, with no shader links in those frames. Across 300 fights per distinct starter pairing in each arena, mean starter win rates were 45.0 to 53.9%. Sampled mixed builds were 20.3 to 76.6%. Real phones, speakers, 4G and iPhone trailer playback still need a device check.
 
 ## Five arenas, 24 December
 Found: only the storm arena existed. The first arena branch left Cloud Deck and The Sinkhole as empty placeholders.
