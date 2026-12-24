@@ -13,5 +13,6 @@ Mobile spinning top battle game. Build a top from 24 parts, scout your rival, pu
 | `public/kit.js` | 3D models of tops, launcher and bowl, all generated in code |
 | `public/sets.js` | Workshop hall, sea, light shafts |
 | `public/game.js` | Screens, progress, camera, main loop |
+| `public/bench.js` | Test bench in a worker: 180 real fights per build |
 | `public/audio.js` | Music and effects mixer. Files come from `tools/audio.py` |
 | `tools/tour.py` | Walks through every screen in a browser and plays matches |

@@ -5,12 +5,12 @@ export const SLOT = { kern: 'Core', slagring: 'Strike ring', frame: 'Frame', sch
 export const WHAT = { kern: 'Decides which power fires during a fight.', slagring: 'Does the hitting. The biggest share of attack.', frame: 'Holds everything together under hard hits.', schijf: 'Carries the weight. The biggest share of stamina.', hoogtestuk: 'Sets how high you make contact.', punt: 'Decides how hard your top hunts.' };
 const P = (n, t) => ({ n, t });
 export const PART = {
-  kern: { aanval: P('Storm Cell', 'Charges on hits, then one huge strike per round.'), verdediging: P('Tide Pulse', 'Up to four short shields per round.'), uithouding: P('Calm Eye', 'Up to four pulses that steady a wobble.'), balans: P('Crossfire', 'One charged strike, in a tougher shell.') },
-  slagring: { aanval: P('Shear Talon', 'Three heavy claws. Hits hardest.'), verdediging: P('Breakwater Wall', 'Six bolted shields. Shrugs off hits.'), uithouding: P('Barometer Band', 'A closed ring that slides off contact.'), balans: P('Crosswind Hammer', 'Two blades, two bumpers.') },
-  frame: { aanval: P('Razor Frame', 'Light and quick, easier to burst.'), verdediging: P('Bulkhead', 'Keeps its grip under pressure.'), uithouding: P('Halo Frame', 'Smooth and steady.'), balans: P('Gyro Frame', 'Adds a little bite to every hit.') },
-  schijf: { aanval: P('Trident Disc', 'Heavy and aggressive, tires sooner.'), verdediging: P('Anchor Disc', 'Dense and hard to move.'), uithouding: P('Flywheel', 'Weight on the rim. Spins longest.'), balans: P('Quad Disc', 'Even weight, no weak spot.') },
-  hoogtestuk: { aanval: P('Fang Spacer', 'Clawed, for low attacks.'), verdediging: P('Buoy Spacer', 'Wide base that soaks up blows.'), uithouding: P('Mast Spacer', 'Slim, with little drag.'), balans: P('Keel Spacer', 'Stable at any angle.') },
-  punt: { aanval: P('Rubber Flat', 'Maximum grip. Charges non-stop.'), verdediging: P('Ball Bearing', 'Holds the middle.'), uithouding: P('Needle', 'Barely touches the bowl. Saves spin.'), balans: P('Cone', 'Hunts now, holds later.') }
+  kern: { aanval: P('Storm Cell', 'Hits charge it. Once full, it hurls your top at the rival. Once per round.'), verdediging: P('Tide Pulse', 'Raises a shield up to four times a round. Hits do 45% less while it holds.'), uithouding: P('Calm Eye', 'Up to four pulses that stop the wobble and give back spin.'), balans: P('Crossfire', 'Hits charge it. Once full, a shockwave throws the rival back.') },
+  slagring: { aanval: P('Shear Talon', 'Critical hits land for 110% extra instead of 75%.'), verdediging: P('Breakwater Wall', 'Sends 13% of the damage you take back to the rival.'), uithouding: P('Barometer Band', 'Steals a little spin from the rival on every contact.'), balans: P('Crosswind Hammer', 'Every third hit lands 55% harder.') },
+  frame: { aanval: P('Razor Frame', 'Adds 7 points to your chance of a critical hit.'), verdediging: P('Bulkhead', 'Halves the first two heavy hits of a round.'), uithouding: P('Halo Frame', 'Almost one in five hits slides off for a third of the damage.'), balans: P('Gyro Frame', 'An 80% chance to catch itself just before it falls. Others get 33%.') },
+  schijf: { aanval: P('Trident Disc', 'Charges at the rival 12% faster.'), verdediging: P('Anchor Disc', 'Hits push you back 24% less.'), uithouding: P('Flywheel', 'You lose 20% less spin when hit.'), balans: P('Quad Disc', 'Tires five seconds later in a long round.') },
+  hoogtestuk: { aanval: P('Fang Spacer', 'Your hits push the rival 13% further.'), verdediging: P('Buoy Spacer', 'It takes 32% more speed to throw you over the rim.'), uithouding: P('Mast Spacer', 'Hits loosen your build 22% less.'), balans: P('Keel Spacer', 'A crooked launch costs nothing, and wobble fades twice as fast.') },
+  punt: { aanval: P('Rubber Flat', 'Grips the bowl and charges the most.'), verdediging: P('Ball Bearing', 'Holds its ground. Hits push you 12% less.'), uithouding: P('Needle', 'Loses 10% less spin, but hits push you 10% further.'), balans: P('Cone', 'Hunts above half spin, then switches to saving energy.') }
 };
 const range = k => { const v = FAM.map(f => baseStats(fullSet(f))[k]); return [Math.min(...v), Math.max(...v)]; };
 const nrm = (v, k, inv) => { const [a, b] = range(k), t = (v - a) / (b - a); return Math.max(5, Math.min(100, Math.round(20 + 70 * (inv ? 1 - t : t)))); };
@@ -35,3 +35,15 @@ export function scout(mine, theirs) { const a = Object.fromEntries(uiStats(mine)
   else if (b.Defense > 65) { r.expect = 'Hard to move and hard to burst. Expect a slow grind in the middle.'; r.pick = { k: 'weight', v: 1, why: 'You will not knock them out easily, so spin longer.' }; }
   else { r.expect = 'No clear weak spot. The better launch decides it.'; r.pick = a.Stamina >= b.Stamina ? { k: 'weight', v: 1, why: 'You already last longer. Build on that.' } : { k: 'tip', v: 1, why: 'They last longer than you, so go looking for hits.' }; }
   return r; }
+
+// one line per part for the round report, only when the part really did something
+const n = (v, a, b) => `${v} ${v === 1 ? a : b}`;
+const DID = {
+  kern: { aanval: u => `fired once`, verdediging: u => `raised ${n(u, 'shield', 'shields')}`, uithouding: u => `gave ${n(u, 'pulse', 'pulses')}`, balans: u => 'sent out its shockwave' },
+  slagring: { aanval: u => `landed ${n(u, 'critical hit', 'critical hits')}`, verdediging: u => `returned ${u.toFixed(1)} damage`, uithouding: u => `stole ${Math.round(u * 8000)} rpm`, balans: u => `landed ${n(u, 'hammer hit', 'hammer hits')}` },
+  frame: { aanval: u => `turned ${n(u, 'hit', 'hits')} critical`, verdediging: u => `halved ${n(u, 'heavy hit', 'heavy hits')}`, uithouding: u => `let ${n(u, 'hit', 'hits')} slide off`, balans: () => 'saved you from falling' },
+  schijf: { aanval: u => `powered ${n(u, 'charge', 'charges')}`, verdediging: u => `absorbed ${n(u, 'shove', 'shoves')}`, uithouding: u => `saved ${Math.round(u * 8000)} rpm`, balans: u => `kept you fresh for ${u.toFixed(1)} s` },
+  hoogtestuk: { aanval: u => `added push to ${n(u, 'hit', 'hits')}`, verdediging: u => `kept you in the bowl ${n(u, 'time', 'times')}`, uithouding: u => `shielded you from ${(u * .22).toFixed(1)} damage`, balans: () => 'cancelled the launch wobble' },
+  punt: { aanval: u => `charged ${n(u, 'time', 'times')}`, verdediging: u => `held its ground ${n(u, 'time', 'times')}`, uithouding: () => 'saved spin all round', balans: () => 'switched to saving energy' }
+};
+export function report(top) { return SLOTS.map(s => { const a = top.b[s], u = s === 'punt' && a === 'uithouding' ? 1 : top.use[s]; return u > .01 ? [s, a, PART[s][a].n, DID[s][a](u)] : null; }).filter(Boolean); }

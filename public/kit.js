@@ -1,6 +1,6 @@
 // 3D-bouwstenen: tollen, kommen, werelden en effecten. Alles wordt in code gemodelleerd.
 import * as THREE from 'three';
-import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { toCreasedNormals, mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export { THREE };
 const TAU = Math.PI * 2, { sin, cos, abs, min, max, pow, PI } = Math;
 const clamp = (x, a = 0, b = 1) => min(b, max(a, x));
@@ -52,7 +52,7 @@ export const glowMat = (c, i = 3) => new THREE.MeshBasicMaterial({ color: new TH
 /* ---------- vormen ---------- */
 // Gesloten lichaam in poolcoordinaten: de rand R(θ) en de hoogte top(θ,t) mogen vrij verlopen.
 export function polarSolid({ R, r0 = .3, top, bot, n = 360, k = 12, bev = .02, twist = 0, crease = .55 }) {
-  n = Math.round(n * Q);
+  n = Math.round(n * Q); k = Math.max(2, Math.round(k * Math.min(1, Q * 1.5)));
   const P = [], UV = [], I = [], S = []; const T = i => i / k;
   for (let i = 0; i <= k; i++) S.push([T(i), 0]); for (let i = k; i >= 0; i--) S.push([T(i), 1]);
   const m = S.length + 4, ring = [];
@@ -67,13 +67,13 @@ export function polarSolid({ R, r0 = .3, top, bot, n = 360, k = 12, bev = .02, t
   let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setIndex(I);
   return toCreasedNormals(g, crease);
 }
-export function lathe(pts, seg = 128, crease = .5) { const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(max(p[0], 1e-4), p[1])), seg); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 4); return toCreasedNormals(g, crease); }
-function polarShape(R, n = 300) { const s = new THREE.Shape(); for (let i = 0; i <= n; i++) { const a = i / n * TAU, r = R(a); i ? s.lineTo(r * cos(a), r * sin(a)) : s.moveTo(r, 0); } return s; }
+export function lathe(pts, seg = 128, crease = .5) { seg = Math.max(24, Math.round(seg * Math.min(1, Q * 1.4))); const g = new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(max(p[0], 1e-4), p[1])), seg); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 4); return toCreasedNormals(g, crease); }
+function polarShape(R, n = 300) { n = Math.round(n * Math.min(1, Q * 1.4)); const s = new THREE.Shape(); for (let i = 0; i <= n; i++) { const a = i / n * TAU, r = R(a); i ? s.lineTo(r * cos(a), r * sin(a)) : s.moveTo(r, 0); } return s; }
 function kidney(r1, r2, a1, a2) { const p = new THREE.Path(), n = 24, c = (r2 - r1) * .35; for (let i = 0; i <= n; i++) { const a = a1 + (a2 - a1) * i / n, e = min(i, n - i) / 4, r = r2 - c * pow(1 - clamp(e), 2); i ? p.lineTo(r * cos(a), r * sin(a)) : p.moveTo(r * cos(a), r * sin(a)); } for (let i = n; i >= 0; i--) { const a = a1 + (a2 - a1) * i / n, e = min(i, n - i) / 4, r = r1 + c * pow(1 - clamp(e), 2); p.lineTo(r * cos(a), r * sin(a)); } p.closePath(); return p; }
-function plate(shape, depth, y, bev = .02) { const g = new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * bev, bevelSize: bev, bevelThickness: bev, bevelOffset: -bev, bevelSegments: 3, curveSegments: 40 }); g.rotateX(-PI / 2); g.translate(0, y + bev, 0); return toCreasedNormals(g, .5); }
+function plate(shape, depth, y, bev = .02) { const g = new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * bev, bevelSize: bev, bevelThickness: bev, bevelOffset: -bev, bevelSegments: Q < .5 ? 1 : 2, curveSegments: Q < .5 ? 20 : 36 }); g.rotateX(-PI / 2); g.translate(0, y + bev, 0); return toCreasedNormals(g, .5); }
 function bolts(n, r, y, size, mat, sides = 6, phase = 0) { // kopbouten met inbusgat
   const s = new THREE.Shape(); for (let i = 0; i <= sides; i++) { const a = i / sides * TAU; i ? s.lineTo(size * cos(a), size * sin(a)) : s.moveTo(size, 0); }
-  const h = new THREE.Path(); h.absarc(0, 0, size * .42, 0, TAU, true); s.holes.push(h);
+  const h = new THREE.Path(); for (let i = 0; i <= 8; i++) { const a = -i / 8 * TAU; h[i ? 'lineTo' : 'moveTo'](size * .42 * cos(a), size * .42 * sin(a)); } s.holes.push(h);
   const m = new THREE.InstancedMesh(plate(s, size * .9, 0, size * .16), mat, n), M = new THREE.Matrix4(); for (let i = 0; i < n; i++) { const a = phase + i / n * TAU; M.makeRotationY(-a * 3).setPosition(r * cos(a), y, r * sin(a)); m.setMatrixAt(i, M); } m.castShadow = true; return m; }
 function curveTube(R, y, rad, mat, a0 = 0, a1 = TAU, twist = 0) { const pts = [], n = 160; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; pts.push(new THREE.Vector3(R(a) * cos(a + twist), typeof y === 'function' ? y(a) : y, R(a) * sin(a + twist))); } const full = a1 - a0 > TAU - .001; if (full) pts.pop(); return new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, full), Math.round(300 * Q), rad, Q < 1 ? 5 : 8, full), mat); }
 
@@ -101,6 +101,9 @@ const FORM = {
   uithouding: { n: 9, R: th => 1.12 + .03 * lobe(th, 9, 2), H: (th, t) => .2 + .13 * sm(.55, .85, t) - .1 * sm(.9, 1, t) - .05 * lobe(th * 1, 9) * (1 - sm(.4, .6, t)), over: th => .68 + .1 * lobe(th, 3, .6), tw: .5, tip: 'naald' },
   balans: { n: 4, R: th => { const s = frac(th * 2 / TAU) < .5; return .86 + (s ? .32 * saw(th, 4, 1.5, .14) : .23 * sm(.12, .4, sin(frac(th * 4 / TAU) * PI) * .5)); }, H: (th, t) => .29 + .09 * saw(th, 4, 1.4, .14) * sm(.2, .7, t) - .11 * sm(.82, 1, t), over: th => .6 + .22 * saw(th + .3, 4, 1.2, .2), tw: .14, tip: 'kegel' }
 };
+// Finished parts are merged per material and cached, so swapping a part costs nothing.
+const partCache = new Map();
+function bake(group, M) { const by = new Map(), name = m => Object.keys(M).find(k => M[k] === m) || 'plate'; for (const o of group.children) { const k = name(o.material), L = by.get(k) || by.set(k, []).get(k), clean = g => { g = g.index ? g.toNonIndexed() : g.clone(); for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a); return g; }; o.updateMatrix(); if (o.isInstancedMesh) { const m = new THREE.Matrix4(); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); L.push(clean(o.geometry).applyMatrix4(m)); } } else L.push(clean(o.geometry).applyMatrix4(o.matrix)); } return [...by].map(([k, L]) => [k, mergeGeometries(L)]); }
 export const SLOTS = [['punt', 'Punt'], ['hoogtestuk', 'Hoogtestuk'], ['schijf', 'Gewichtsschijf'], ['frame', 'Frame'], ['slagring', 'Slagring'], ['kern', 'Kern']];
 const LIFT = { punt: 0, hoogtestuk: .42, schijf: .9, frame: 1.36, slagring: 1.86, kern: 2.5 };
 function sigil(arch) { const s = [], P = f => { const a = new THREE.Shape(); f(a); s.push(a); };
@@ -112,7 +115,7 @@ function sigil(arch) { const s = [], P = f => { const a = new THREE.Shape(); f(a
 export function buildTop(world, arch, own) {
   const U = own ? { value: 0 } : wearUniform; WU = U;
   const B = typeof arch === 'string' ? Object.fromEntries(SLOTS.map(([s]) => [s, arch])) : arch, only = own && own.only, lib = {}, mt = a => lib[a] ??= mats(world, a);
-  const O = new THREE.Group(), G = new THREE.Group(), parts = {}; let M, F; const pick = s => { arch = B[s]; F = FORM[arch]; M = mt(arch); return !only || only === s; }; O.add(G); G.scale.y = 1.16; G.position.y = .157; O.userData = { world, arch: B.slagring, build: B, parts, wear: U, inner: G }; WU = wearUniform;
+  const O = new THREE.Group(), G = new THREE.Group(), parts = {}; let M, F; const q0 = Q, fresh = [], pick = s => { arch = B[s]; F = FORM[arch]; M = mt(arch); if (only && only !== s) return false; const c = partCache.get(q0 + world + s + arch); if (c) { put(s, c); return false; } fresh.push([s, arch]); return true; }, put = (s, c) => { for (const [k, g] of c) { const m = new THREE.Mesh(g, mt(B[s])[k]); m.castShadow = m.receiveShadow = true; m.userData.k = k; parts[s].add(m); } }; O.add(G); G.scale.y = 1.16; G.position.y = .157; O.userData = { world, arch: B.slagring, build: B, parts, wear: U, inner: G }; WU = wearUniform;
   for (const [s] of SLOTS) { parts[s] = new THREE.Group(); parts[s].name = s; G.add(parts[s]); }
   const add = (slot, geo, mat) => { const m = geo.isObject3D ? geo : new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; parts[slot].add(m); return m; };
   const crisp = world === 'stormslag', chunky = world === 'smeltkern', clean = world === 'zenit';
@@ -161,6 +164,7 @@ export function buildTop(world, arch, own) {
   add('kern', polarSolid({ R: th => .425 + .03 * sm(.6, .75, lobe(th, F.n < 5 ? F.n * 2 : F.n)), r0: .33, top: () => .44, bot: () => .33, n: 360, k: 3, bev: .015 }), M.dark);
   { const g = new THREE.CylinderGeometry(.2, .285, .075, clean ? 12 : 8, 1).toNonIndexed(); g.computeVertexNormals(); g.translate(0, .475, 0); add('kern', g, M.gem); add('kern', curveTube(() => .3, .487, .011, M.glow)); }
   add('kern', plate(sigil(arch).length ? sigil(arch) : [], .04, .505, .008), M.cap); }
+  for (const [s, a] of fresh) { const c = bake(parts[s], mt(a)); partCache.set(q0 + world + s + a, c); parts[s].clear(); put(s, c); }
   return O;
 }
 export function explode(top, k) { for (const s in LIFT) top.userData.parts[s].position.y = LIFT[s] * k; }
@@ -183,7 +187,7 @@ function bowlTex(world) { return canvasTex('bowl' + world, 2048, 2048, (g, w) =>
   else { g.fillStyle = '#f4efe2'; g.fillRect(0, 0, w, w); g.fillStyle = '#e3271c'; g.beginPath(); g.arc(C, C, 3.5 * u, 0, TAU); g.arc(C, C, 3.05 * u, 0, TAU, true); g.fill(); g.fillStyle = '#1650d8'; g.beginPath(); g.arc(C, C, 2.95 * u, 0, TAU); g.arc(C, C, 2.62 * u, 0, TAU, true); g.fill(); for (let i = 0; i < 24; i += 2) { g.fillStyle = '#f4efe2'; const a = i / 24 * TAU, b = TAU / 24; g.beginPath(); g.arc(C, C, 3.5 * u, a, a + b); g.arc(C, C, 3.05 * u, a + b + .1, a + .1, true); g.fill(); } g.fillStyle = '#ffb300'; g.beginPath(); g.arc(C, C, 1.17 * u, 0, TAU); g.fill(); g.fillStyle = '#f4efe2'; g.beginPath(); g.arc(C, C, .95 * u, 0, TAU); g.fill(); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; g.fillStyle = '#d9d2bf'; g.beginPath(); g.moveTo(C + 1.35 * u * Math.cos(a), C + 1.35 * u * Math.sin(a)); g.lineTo(C + 2.4 * u * Math.cos(a + .16), C + 2.4 * u * Math.sin(a + .16)); g.lineTo(C + 2.4 * u * Math.cos(a - .1), C + 2.4 * u * Math.sin(a - .1)); g.fill(); } fine(500, .3, ['#8d8774', '#ffffff']); } }, true); }
 export function buildArena(world) {
   const G = new THREE.Group(), W = WORLDS[world], c = world === 'smeltkern', s = world === 'stormslag', add = (g, m, o) => { const x = g.isObject3D ? g : new THREE.Mesh(g, m); x.receiveShadow = true; G.add(x); return x; };
-  const bt = bowlTex(world), floor = metal(c ? { color: '#ffffff', roughness: .44, wear: 0 } : s ? { color: '#ffffff', roughness: .2, wear: 0 } : { color: '#ffffff', metalness: 0, roughness: .3, clearcoat: .8, clearcoatRoughness: .1, wear: 0 }); floor.map = bt; if (!(!c && !s)) { floor.bumpMap = bt; floor.bumpScale = c ? 3 : .6; }
+  const bt = bowlTex(world), floor = metal(c ? { color: '#ffffff', roughness: .44, wear: 0 } : s ? { color: '#64807f', roughness: .46, wear: 0 } : { color: '#ffffff', metalness: 0, roughness: .3, clearcoat: .8, clearcoatRoughness: .1, wear: 0 }); floor.map = bt; if (!(!c && !s)) { floor.bumpMap = bt; floor.bumpScale = c ? 3 : .6; }
   const edge = c ? metal({ color: '#36302e', roughness: .4, casting: 1, rep: [8, 2], bump: 1.2, wear: 0 }) : s ? metal({ color: '#dbe6e5', roughness: .1, wear: 0 }) : metal({ color: '#1650d8', metalness: 0, roughness: .3, clearcoat: 1, wear: 0 });
   const trim = c ? metal({ color: '#b8773c', roughness: .28, brush: 1, wear: 0 }) : s ? metal({ color: '#17383b', roughness: .2, clearcoat: 1, wear: 0 }) : metal({ color: '#f7f4ec', metalness: 0, roughness: .28, clearcoat: 1, wear: 0 });
   const glow = glowMat(W.hue.aanval, c ? 2.4 : s ? 2 : 1), p = []; for (let i = 0; i <= 60; i++) { const r = 4.3 * i / 60; let y = BOWL0(r); for (const g of [1.25, 2.5, 3.6]) y -= .035 * (sm(g - .05, g - .03, r) - sm(g + .03, g + .05, r)); p.push([r, y]); }
@@ -195,7 +199,7 @@ export function buildArena(world) {
   add(bolts(n * 2, 5.05, y + (c ? .51 : .43), .1, edge)); add(curveTube(() => 4.36, y + .2, .03, glow));
   G.userData.rods = []; if (s) for (let i = 0; i < 6; i++) { const a = (i + .5) / 6 * TAU, m = new THREE.Group(), h = 4.2 + (i % 2) * 1.4; m.position.set(10.5 * cos(a), -1, 10.5 * sin(a)); m.userData.a = a; (G.userData.rodM ??= []).push(m); const L = (g, mt) => { const o = new THREE.Mesh(g, mt); o.castShadow = false; m.add(o); };
     L(lathe([[0, 0], [.62, 0], [.62, .5], [.42, .7], [.34, 1.3], [.26, h - .5], [.36, h - .4], [.36, h - .2], [.1, h], [.05, h + 1.1], [0, h + 1.15]], 28), edge); for (let k = 0; k < 4; k++) L(lathe([[.3, 1.7 + k * .55], [.55, 1.75 + k * .55], [.55, 1.87 + k * .55], [.3, 1.95 + k * .55]], 28), trim); L(new THREE.TorusGeometry(.4, .035, 8, 40).rotateX(PI / 2).translate(0, h - .3, 0), glow); G.add(m); G.userData.rods.push([10.5 * cos(a), h - .85, 10.5 * sin(a)]); }
-  G.scale.set(WIDE, 1, WIDE); G.userData.rods = G.userData.rods.map(p => [p[0] * WIDE, p[1], p[2] * WIDE]); return G;
+  for (const g of [...G.userData.rodM || []]) { const c = [], by = new Map(); g.children.forEach(o => { const L = by.get(o.material) || by.set(o.material, []).get(o.material); let q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry; q = q.clone(); L.push(q); }); g.clear(); by.forEach((L, m) => g.add(new THREE.Mesh(mergeGeometries(L), m))); } G.scale.set(WIDE, 1, WIDE); G.userData.rods = G.userData.rods.map(p => [p[0] * WIDE, p[1], p[2] * WIDE]); return G;
 }
 
 /* ---------- omgeving en licht ---------- */
