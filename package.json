@@ -1,3 +1,19 @@
-{ "name": "ripstorm", "version": "0.3.0", "private": true, "type": "module",
-  "scripts": { "start": "python3 -m http.server 8080 -d public", "balance": "node tools/balance.mjs 300", "mixed": "node tools/mixed-builds.mjs" },
-  "devDependencies": { "three": "0.170.0" } }
+{
+  "name": "ripstorm",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8080 -d public",
+    "balance": "node tools/balance.mjs 300",
+    "mixed": "node tools/mixed-builds.mjs",
+    "costs": "node tools/part-costs.mjs",
+    "tour": "python3 tools/tour.py",
+    "perf": "python3 tools/perf.py"
+  },
+  "devDependencies": {
+    "three": "0.170.0",
+    "@fontsource/saira": "^5",
+    "@fontsource/saira-extra-condensed": "^5"
+  }
+}

@@ -1,4 +1,5 @@
-import numpy as np, subprocess, wave
+import numpy as np, subprocess, wave, os
+for d in ('wav','public/audio'): os.makedirs(d,exist_ok=True)
 from scipy.signal import butter, sosfilt, fftconvolve
 SR=44100; R=np.random.default_rng(7)
 def T(d): return np.arange(int(d*SR))/SR

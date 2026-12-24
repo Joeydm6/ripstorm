@@ -1,7 +1,7 @@
 # Films the trailer out of the game itself, frame by frame. Usage: trailer.py <scene> [stills]
 import subprocess,time,sys,json,base64,os
 from playwright.sync_api import sync_playwright
-SC=sys.argv[1];ST=[int(x) for x in sys.argv[2].split(',')] if len(sys.argv)>2 else None;OUT=os.environ.get('OUT','/home/claude/tol/film');os.makedirs(OUT,exist_ok=True);PORT=str(8140+['A','B','C','D1','D2','D3','E','F'].index(SC))
+SC=sys.argv[1];ST=[int(x) for x in sys.argv[2].split(',')] if len(sys.argv)>2 else None;OUT=os.environ.get('OUT','out/film');os.makedirs(OUT,exist_ok=True);PORT=str(8140+['A','B','C','D1','D2','D3','E','F'].index(SC))
 NAMES=json.loads(os.environ.get('NAMES','[]'))
 W,H=720,1280;LEN=dict(A=95,B=95,C=47,D1=63,D2=63,D3=64,E=95,F=142)[SC]
 JS=r'''

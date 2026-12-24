@@ -1,5 +1,5 @@
 import sys;sys.argv=['x','none']
-src=open('audio.py').read().split("import sys\nif len(sys.argv)<2")[0];exec(src)
+src=open('tools/audio.py').read().split("import sys\nif len(sys.argv)<2")[0];exec(src)
 from numpy.fft import rfft,irfft
 def voices(d,n,f0,f1,shape,seed):
     r=np.random.default_rng(seed);t=T(d);o=np.zeros((len(t),2))

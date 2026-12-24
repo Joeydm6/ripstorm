@@ -1,0 +1,7 @@
+playwright
+numpy
+scipy
+pillow
+fonttools
+brotli
+cryptography

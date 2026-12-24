@@ -1,6 +1,6 @@
 # Joins the filmed scenes and mixes music and effects on the logged moments.
 import json,wave,subprocess,os,numpy as np
-D='/home/claude/tol/film/';W='/home/claude/tol/wav/';SR=44100
+import sys;D=os.path.abspath('out/film')+'/';W='wav/';SR=44100
 def rd(n):
     w=wave.open(W+n+'.wav');x=np.frombuffer(w.readframes(w.getnframes()),'<i2').reshape(-1,w.getnchannels())/32768;return np.repeat(x,2,1) if x.shape[1]==1 else x
 SC=[('A',95),('B',95),('C',47),('D1',63),('D2',63),('D3',64),('E',95),('F',142)];N=sum(n for _,n in SC);L=int(N/30*SR);m=np.zeros((L,2));fx=np.zeros((L,2))

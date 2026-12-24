@@ -1,5 +1,6 @@
 import subprocess,time,sys
 from playwright.sync_api import sync_playwright
+import os;os.makedirs('out',exist_ok=True)
 srv=subprocess.Popen(['python3','-m','http.server','8127'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(1)
 P={'width':390,'height':780};L={'width':780,'height':390}
 try:
@@ -10,7 +11,7 @@ try:
     pg.add_init_script('window.__hold=1');pg.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**',lambda r:r.fulfill(path='node_modules/three/'+r.request.url.split('0.170.0/')[1]))
     pg.goto('http://localhost:8127/public/index.html');pg.wait_for_function('window.__g');pg.evaluate('window.__skip=true')
     F=lambda n,d=.05:pg.evaluate(f'for(let i=0;i<{n};i++)__g.frame({d})')
-    def S(n): pg.evaluate('__skip=false;__g.frame(.001);__skip=true');pg.wait_for_timeout(1400);pg.screenshot(path=f'/home/claude/tol/out/k{n}.png')
+    def S(n): pg.evaluate('__skip=false;__g.frame(.001);__skip=true');pg.wait_for_timeout(1400);pg.screenshot(path=f'out/{n}.png')
     pg.wait_for_function("document.querySelector('#lt')?.textContent==='Tap to start'");pg.click('#load');F(12);pg.wait_for_timeout(500);F(20);S('start')
     pg.click('#sx');F(40);S('start2');pg.click('#sgo');F(10);pg.wait_for_timeout(900);F(30);S('home')
     pg.click('#gShop');F(50);S('shop');pg.click('#slots button:nth-child(6)');pg.click('#cards button:nth-child(1)');F(40);pg.wait_for_timeout(5000);S('shop2');pg.set_viewport_size(L);pg.wait_for_timeout(700);F(40);S('shopL');pg.click('#shop .back');F(30);S('homeL');pg.set_viewport_size(P);F(5)

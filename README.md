@@ -15,4 +15,7 @@ Mobile spinning top battle game. Build a top from 24 parts, scout your rival, pu
 | `public/game.js` | Screens, progress, camera, main loop |
 | `public/bench.js` | Test bench in a worker: 180 real fights per build |
 | `public/audio.js` | Music and effects mixer. Files come from `tools/audio.py` |
-| `tools/tour.py` | Walks through every screen in a browser and plays matches |
+| `tools/` | Balance, screen tour, load test, audio, trailer |
+| `docs/` | Design, style, roadmap and log |
+
+Setup and working rules are in `CLAUDE.md`.

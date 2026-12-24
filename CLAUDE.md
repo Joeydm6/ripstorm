@@ -1,12 +1,39 @@
-# Working on Ripstorm
+# Ripstorm
 
-- All in-game text is English. Short and dry. Capitals with exclamation marks only in hit words.
-- Never use the Beyblade name, its characters or its designs. Everything here is original.
-- Style: polished chrome, deep sea colours, lightning yellow. Realistic metal at rest, comic energy on hits.
-- Targets: Samsung S23 and iPhones. Graphics step down automatically when frames take over 21 ms.
-- After any change to `sim.js`, run `npm run balance` and `npm run mixed`. No family should average above 60%.
-- After any change to a screen, run `python3 tools/tour.py` and look at the images in portrait and landscape.
-- Every part has its own effect in `TRAIT` (sim.js), a sentence in `PART` and a report line in `DID` (parts.js). Keep the three in step.
-- Nothing may compile or build geometry mid-fight: new effects go through `warm()` in game.js.
-- Never commit friends' names, invite codes or keys other than the Supabase publishable key.
-- Next: Supabase accounts with player name and password, invite codes, online rooms, gift opening, trailer.
+Mobile browser game: chrome battle tops on a storm platform at sea. Read `docs/DESIGN.md`, `docs/STYLE.md` and `docs/ROADMAP.md` before you plan any work.
+
+**Joey** owns the project. Answer him in Dutch, plainly. All text inside the game is English.
+
+## How to work here
+
+1. Take the next open milestone in `docs/ROADMAP.md`. Ask Joey only what you cannot decide yourself, with a recommendation.
+2. Build it, then test gameplay, graphics and loop. Look at the screenshots, do not just check that the script ran.
+3. Write findings, change and result in `docs/LOG.md`. Fix, test again, then move on.
+4. Commit in small steps. Tick off the milestone only when its acceptance list passes.
+
+Joey judges on feel. He rejected: a demo with only a fight, hit words that fill the screen, anything that stutters, thin sounds, menus that look plain.
+
+## Commands
+
+    npm install && pip install -r requirements.txt && playwright install chromium
+    npm start            # http://localhost:8080
+    npm run balance      # the four starter tops against each other
+    npm run mixed        # random mixed builds
+    npm run costs        # refit part costs after changing a part effect (writes sim.js)
+    npm run tour         # every screen, portrait and landscape, images in out/
+    npm run perf         # draw calls, triangles and shader compiles per screen
+
+`tools/audio.py` and `tools/crowd.py` render all sound, and need ffmpeg. `tools/trailer.py <scene>` and `tools/trailer_mix.py` film the trailer.
+
+## Rules
+
+- Never use the Beyblade name, characters or designs. Everything here is original, and stays that way.
+- `sim.js` holds the whole fight and draws nothing. All luck comes from the seed.
+- A part exists in three places that must agree: its effect in `TRAIT` (sim.js), its sentence in `PART` and its report line in `DID` (parts.js).
+- After a change to `sim.js`: starter tops average 45 to 55% wins, mixed builds stay between 20 and 80%.
+- Nothing builds geometry or compiles a shader during a fight. New effects are warmed up in `warm()` (game.js).
+- Budget in a fight: 650k triangles, 230 draw calls. Targets are the Samsung S23 and iPhones.
+- iPhone Safari has no orientation lock, no vibration and no autoplay. Everything must work without them.
+- `private/` holds friends' names and gift codes. It is ignored by git. Never copy its contents into the code, a commit, an issue or a log.
+- Keys in the browser: only the Supabase publishable key. Every table has row level security.
+- Family names in code are Dutch for historical reasons: aanval, verdediging, uithouding, balans. Slots: kern, slagring, frame, schijf, hoogtestuk, punt.
