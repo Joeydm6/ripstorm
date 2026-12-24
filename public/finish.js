@@ -72,9 +72,9 @@ export function makeFinish(c) {
     const { L, W, T0, K = c.K } = R, l = at(Math.min(R.t, T0)).h.s[L.i], w = at(Math.min(R.t, T0)).h.s[W.i], port = c.cam.aspect < 1;
     // close and low on the loser, the winner still spinning behind it
     let dx = l.x - w.x, dz = l.z - w.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
-    const k = ease(cl((R.t - (T0 - 1.2)) / 1.1)), a = (.75 - .25 * k + R.post * .12) * R.side, D = (port ? 4.4 : 3.1) - (port ? 1 : .8) * k;
+    const k = ease(cl((R.t - (T0 - 1.2)) / 1.1)), a = (.75 - .25 * k + R.post * .12) * R.side, D = (port ? 5 : 4.2) - (port ? 1 : .6) * k;
     let cx = l.x + (dx * Math.cos(a) - dz * Math.sin(a)) * D, cz = l.z + (dz * Math.cos(a) + dx * Math.sin(a)) * D; const cr = Math.hypot(cx, cz); if (cr > 4.7) { cx *= 4.7 / cr; cz *= 4.7 / cr; }
-    c.wp.set(cx, K.BOWL(Math.hypot(cx, cz)) + (port ? 1.35 : .85) - .25 * k, cz); c.wt.set(lerp(l.x, w.x, .12), K.BOWL(Math.hypot(l.x, l.z)) + .05, lerp(l.z, w.z, .12));
+    c.wp.set(cx, K.BOWL(Math.hypot(cx, cz)) + (port ? 1.45 : 1.1) - .25 * k, cz); c.wt.set(lerp(l.x, w.x, .12), K.BOWL(Math.hypot(l.x, l.z)) + .05, lerp(l.z, w.z, .12));
     if (!R.ooh && R.t > T0 - .75) { R.ooh = true; c.audio.play('ooh', .75, .9); c.dress.cheer(.9); }
     const r = c.rigs[L.i]; if (!R.thud && r.dead && r.dt > 1.0) { R.thud = true; const y = K.BOWL(Math.hypot(l.x, l.z)); c.audio.hit(1, 0); c.audio.play('big2', .55, .7); c.sparks.userData.emit(l.x, y - .5, l.z, 22); c.ringAt(l.x, y - .9, l.z, 1.6); c.fx.shake = .12; c.dress.cheer(1.25); c.audio.play('cheer', .6); }
   }
