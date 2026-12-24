@@ -5,10 +5,17 @@ import subprocess,time,sys,os,glob,shutil
 from playwright.sync_api import sync_playwright
 NAME=sys.argv[1] if len(sys.argv)>1 else 'rip'; MS=float(sys.argv[2]) if len(sys.argv)>2 else 140; CROOK=float(sys.argv[3]) if len(sys.argv)>3 else 0; PORT=int(sys.argv[4]) if len(sys.argv)>4 else 8151
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if not NAME or not all(c.isascii() and (c.isalnum() or c in '-_') for c in NAME):
+    sys.exit('Use only ASCII letters, numbers, hyphens and underscores in the clip name.')
 srv=subprocess.Popen(['python3','-m','http.server',str(PORT),'-d',os.path.join(ROOT,'public')],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(1)
 errs=[]
 def film(b,vp,tag):
-    out=os.path.join(ROOT,'out','rip',f'{NAME}-{tag}');shutil.rmtree(out,ignore_errors=True);os.makedirs(out)
+    captures=os.path.realpath(os.path.join(ROOT,'out','rip'))
+    out=os.path.join(captures,f'{NAME}-{tag}')
+    if os.path.commonpath([ROOT, os.path.realpath(out)]) != ROOT or os.path.dirname(os.path.realpath(out)) != captures:
+        raise ValueError('Capture directory must stay inside out/rip.')
+    if os.path.isdir(out): shutil.rmtree(out)
+    os.makedirs(out)
     pg=b.new_page(viewport=vp);pg.set_default_timeout(180000)
     pg.on('console',lambda m:errs.append(m.text[:300]) if m.type=='error' else None);pg.on('pageerror',lambda e:errs.append(str(e)[:300]))
     pg.add_init_script("window.__hold=1;localStorage.setItem('ripstorm',JSON.stringify({started:true,set:{words:true,replay:true,music:0,sfx:0}}))")
