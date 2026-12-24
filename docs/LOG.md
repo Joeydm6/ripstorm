@@ -2,6 +2,11 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Playtest, 24 December
+Found: black/blue flash frames after heavy hits (bloom overflow suspected), shaders compile mid-fight when auto quality drops bloom, hit sounds live below 100 Hz and clip so phones play thin tinks, tuning choice hidden below the fold, score unreadable, Fit it now and leaderboard broken, tilt is a trap and start position does nothing, comebacks rare. Full list and ranked ideas in `docs/PLAYTEST.md`.
+Changed: nothing in the game yet.
+Result: desktop GPU runs the fight at 4.2 ms per frame; phones not measured.
+
 ## Milestone 1, gift live, 24 December
 Found: no friend's name or code in tracked files or the history. Commits would have carried Joey's work e-mail, so this repo now commits with his GitHub noreply address. Pages can only serve the repo root or docs/, so public/ needs a workflow.
 Changed: public repo joeydm6/ripstorm, Pages deploys public/ through `.github/workflows/pages.yml`. `tools/check_private.py` runs as pre-push hook and blocks private/, names and codes in files or history (tested with a planted name). `gift_test.py` takes the live URL.
