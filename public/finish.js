@@ -11,8 +11,6 @@ export function teeter(rig, s, dt) {
 }
 
 export function makeFinish(c) {
-  // Rig.fight gets the teeter on top of its own pose, without touching the class
-  const f0 = c.Rig.prototype.fight; c.Rig.prototype.fight = function (s, dt, real) { f0.call(this, s, dt, real); if (this.tee && !this.dead) teeter(this, s, dt); };
   let R = null;
   // caption under the replay tag: whose top went, in the player (volt) or rival (buoy) colour
   const cap = document.createElement('i'); cap.style.cssText = 'position:absolute;left:calc(18px + var(--l,0px));bottom:calc(11vh + 12px);font:700 16px/1.2 Txt,sans-serif;font-style:normal;color:#eef8f5;text-shadow:0 2px 6px #04181b;z-index:2;pointer-events:none;letter-spacing:.02em';
@@ -81,5 +79,5 @@ export function makeFinish(c) {
     const r = c.rigs[L.i]; if (!R.thud && r.dead && r.dt > 1.0) { R.thud = true; const y = K.BOWL(Math.hypot(l.x, l.z)); c.audio.hit(1, 0); c.audio.play('big2', .55, .7); c.sparks.userData.emit(l.x, y - .5, l.z, 22); c.ringAt(l.x, y - .9, l.z, 1.6); c.fx.shake = .12; c.dress.cheer(1.25); c.audio.play('cheer', .6); }
   }
 
-  return { edge, replay, step, get on() { return !!R; } };
+  return { edge, replay, step, clearCaption: () => cap.replaceChildren() };
 }
