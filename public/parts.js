@@ -36,6 +36,26 @@ export function scout(mine, theirs) { const a = Object.fromEntries(uiStats(mine)
   else { r.expect = 'No clear weak spot. The better launch decides it.'; r.pick = a.Stamina >= b.Stamina ? { k: 'weight', v: 1, why: 'You already last longer. Build on that.' } : { k: 'tip', v: 1, why: 'They last longer than you, so go looking for hits.' }; }
   return r; }
 
+// Matchups between styles, measured with npm run balance: who beats whom and why, in one line each
+export const FAMN = { aanval: 'Attack', verdediging: 'Defense', uithouding: 'Stamina', balans: 'Balance' };
+export const famOf = b => { const c = {}; for (const s of SLOTS) c[b[s]] = (c[b[s]] || 0) + 1 + (s === 'slagring' ? .5 : 0); return Object.entries(c).sort((x, y) => y[1] - x[1])[0][0]; };
+const MU = {
+  'aanval>verdediging': ['Defense beats Attack', 'Your hits bounce off and shake your own top loose. Expect bursts.'],
+  'aanval>uithouding': ['Attack beats Stamina', 'Hit early, before their long spin starts to count.'],
+  'aanval>balans': ['Attack beats Balance', 'You hit harder and more often. Keep the pressure on.'],
+  'verdediging>aanval': ['Defense beats Attack', 'Let them hit you. Every hit costs them spin and hold.'],
+  'verdediging>uithouding': ['Stamina beats Defense', 'You cannot push them out, and they spin longer than you.'],
+  'verdediging>balans': ['Close matchup', 'Neither side has the edge. The better launch decides it.'],
+  'uithouding>aanval': ['Attack beats Stamina', 'Their rush can knock you out before your spin counts.'],
+  'uithouding>verdediging': ['Stamina beats Defense', 'They cannot reach you. Stay calm and outspin them.'],
+  'uithouding>balans': ['Balance beats Stamina', 'They spin nearly as long as you and hit far harder.'],
+  'balans>aanval': ['Attack beats Balance', 'Their hits land faster and harder than yours.'],
+  'balans>verdediging': ['Close matchup', 'You hit harder, they hold better. The launch decides it.'],
+  'balans>uithouding': ['Balance beats Stamina', 'Your hits land and they cannot run.'] };
+const BEATS = { verdediging: 'uithouding', uithouding: 'balans', aanval: 'verdediging', balans: 'aanval' };
+export function matchup(mine, theirs) { const a = famOf(mine), b = famOf(theirs), [head, why] = a === b ? ['Mirror match', 'Same style on both sides. The better launch decides it.'] : MU[a + '>' + b];
+  return { a, b, head, why, counter: BEATS[b] !== a ? `${FAMN[BEATS[b]]} parts beat ${FAMN[b]}.` : '' }; }
+
 // one line per part for the round report, only when the part really did something
 const n = (v, a, b) => `${v} ${v === 1 ? a : b}`;
 const DID = {
