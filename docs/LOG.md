@@ -2,6 +2,19 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Joey's feedback, 25 December
+
+Found: loading on iPhone felt slow, "Tap to start" felt like a wall, the rip was still vague, every match against Mara was lost without knowing why, the crowd looked bad, burst parts clipped through the bowl and each other, and there were too few rewards to give one after every win.
+Changed:
+- Loading: three.js is served from `public/vendor` instead of a CDN, every module is preloaded, warm-up compiles only the shaders that the first screens use (136 programs down to 74), the remaining parts are built in idle time and paused during a fight. The audio context is created before the first tap and only resumed on it; sounds before the tap are dropped instead of firing in a burst.
+- Opening: a cinematic replaces "Tap to start". The camera dives through the storm, two tops land, clash, and the logo flies to its place in the menu. A tap skips to the clash.
+- Rip: a lane with chevrons, a demo flick for the first three rips, a full-power tick, and a graded result chip after each rip ("Strong rip, Power 82%, Straight 91%" plus one tip). Power is the peak speed over 90 ms, so a short fast flick wins.
+- Matchups: the round report opens with a card that says why this rival is hard, measured round and match odds for your build, how you lose most, and the single change that helps most, measured in a worker. Attack against Mara's Defense is the hardest matchup in the game (16%), and the old scout pick for it was wrong.
+- Crowd: painted spectators on instanced billboards (8 looks, 4 poses, phone lights) instead of blocks.
+- Burst: parts leave on their own pivot in world space, fan away from the rival, bounce on the real bowl surface, stop at the rim and the other top and settle flat.
+- Looks and cases: every win opens a case. A strip of looks rolls past and stops on yours, coloured by rarity (Standard, Rare, Epic, Legendary). 74 looks in six kinds: paint jobs (two-tone with metal), auras (colour, tip colour, flame count, speed, height), trails (gradient, width, length), hit sounds, finishers that play on the winner, and titles. Duplicates melt into shards, shards forge the look you pick in the new Locker. No stats, no money. All colours and shapes are uniforms or are built before the fight, so no look compiles a shader.
+Result: load to menu 10.1 to 4.5 s on 4G at full CPU, 20 to 12.7 s at 4x CPU throttle, on a desktop GPU. Arena tour: at most 196 draw calls and 549k triangles in a fight, no shader links in a fight, also with looks on. Synthetic rips: 600 ms pull 45% (Weak), 100 ms pull 100%. A full match with Thundercell paint, Supercell aura, Spectrum trail, Thunderclap sound and the Judgement finisher ran without errors. Case odds over 10,000 rolls: 64% Standard, 22% Rare, 12% Epic (pity after 12 cases), 1.7% Legendary. Gift test passes for all eight codes. sim.js unchanged, so balance was not rerun. Not measured on a real iPhone or S23.
+
 ## Gift polish integration, 24 December
 
 Found: the five worktrees needed integration in the shared game loop. The arena shader had a syntax error, wide layouts hid tuning and the storm stands put some fight frames above the draw-call budget.

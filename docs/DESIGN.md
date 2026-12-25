@@ -30,13 +30,13 @@ You build a top, launch it once and watch whether you built better than your fri
 
 ## What works today
 
-Menu, first top, workshop with 24 parts and test bench, five rivals with home arenas, scouting, physical rip with live power feedback, fight, finish replays, round report, reward crate, local leaderboard, settings, gift crate, trailer.
+Menu, first top, workshop with 24 parts and test bench, five rivals with home arenas, scouting, opening cinematic, physical rip with a graded result, fight, finish replays, round report with measured matchup odds, a case with a cosmetic look after every win, the locker with 74 looks and shard forging, local leaderboard, settings, gift crate, trailer.
 
 ## What does not exist yet
 
 - Accounts, cloud save, live fights. `Versus friends` is a placeholder screen, and the leaderboard only knows this phone.
 - Wear and repair between matches, materials (steel, brass, titanium, polymer), melting parts down.
-- Story chapters, bowl and build-slot unlocks. Level-ups already grant cosmetic finishes or scrap.
+- Story chapters, bowl and build-slot unlocks. Level-ups grant finishes or scrap, wins grant a case.
 - The builder character.
 - Seasons, tournaments, trading, spectating.
 
