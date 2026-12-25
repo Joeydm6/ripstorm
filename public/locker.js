@@ -3,7 +3,7 @@ import * as L from './looks.js';
 import { FIN } from './reward.js';
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const NONE = { paint: 'Factory', aura: 'Factory', trail: 'Factory', sound: 'Factory', win: 'Factory', title: 'No title' };
-let c = null, tab = 'paint', pick = null; // pick: the tile you last tapped
+let c = null, tab = 'paint', pick = null, trailPreview = null; // pick: the tile you last tapped
 
 export function init(ctx) { c = ctx;
   const x = document.createElement('div'); x.className = 'scr'; x.id = 'lock';
@@ -14,7 +14,7 @@ export function init(ctx) { c = ctx;
   $('#ltab').innerHTML = L.ORDER.map(k => `<button role="tab" data-k="${k}">${L.icon(L.ITEMS.find(i => i.k === k && i.r === 2))}<span>${L.CAT[k].replace('Hit sound', 'Sound')}</span></button>`).join('');
   $('#ltab').onclick = e => { const b = e.target.closest('button'); if (!b) return; c.audio.play('tick', .7); tab = b.dataset.k; pick = null; draw(); };
   $('#lgrid').onclick = e => { const b = e.target.closest('button'); if (b) tap(b.dataset.id); };
-  $('#lsel').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) forge(b.dataset.id); };
+  $('#lsel').onclick = e => { const b = e.target.closest('button'); if (!b || b.disabled) return; if (b.dataset.demo) { const t = findT(b.dataset.demo); if (t?.s) c.demo(t); return; } forge(b.dataset.id); };
 }
 export function open(k) { if (k) tab = k; pick = null; c.setMode('lock'); c.setHall(true); c.top0(); draw(); c.show('lock'); c.audio.music('menu'); c.audio.crowd(0); }
 
@@ -36,21 +36,24 @@ function draw() { const me = c.me, L0 = L.state(me), all = L.ITEMS.length, have 
 // the line above the grid: what the tapped look is, and the forge button when it is not yours yet
 function sel() { const t = pick !== null ? findT(pick) : list0(), el = $('#lsel'); if (!t) { el.innerHTML = ''; return; } const R = L.RAR[t.r], L0 = L.state(c.me);
   const what = t.k ? `${R.n} ${L.CAT[t.k].toLowerCase()}` : t.src || 'Default', txt = t.k ? L.line(t) : t.own ? 'Comes with your top.' : `Unlocks at ${t.src.toLowerCase()}.`;
-  const act = t.own ? (isOn(t) ? '<span class="on">Worn</span>' : '') : R ? `<button class="go" data-id="${t.id}" ${L0.frag < R.cost ? 'disabled' : ''}>Forge<small>${R.cost} shards</small></button>` : '';
+  const listen = t.k === 'sound' && t.own ? `<button class="listen" data-demo="${t.id}" aria-label="Preview ${esc(t.n)}">Preview</button>` : '';
+  const act = t.own ? `${listen}${isOn(t) ? '<span class="on">Worn</span>' : ''}` : R ? `<button class="go" data-id="${t.id}" ${L0.frag < R.cost ? 'disabled' : ''}>Forge<small>${R.cost} shards</small></button>` : '';
   el.style.setProperty('--rc', R ? R.c : '#a9c6c4'); el.innerHTML = `<i>${ico(t)}</i><div><span class="tag">${what}</span><b>${esc(t.n)}</b><p>${esc(txt)}${t.own || !R || L0.frag >= R.cost ? '' : ` You have ${L0.frag}.`}</p></div>${act}`; }
 const list0 = () => tiles(tab).find(isOn) || tiles(tab)[0];
 
-function tap(id) { const t = findT(id); if (!t) return; pick = id; if (!t.own) { c.audio.play('servo', .5, 1.3); draw(); return; } wear(t); }
+function tap(id) { const t = findT(id); if (!t) return; pick = id; if (!t.own) { c.audio.play('servo', .5, 1.3); draw(); return; } if (t.k === 'sound' && t.s) c.demo(t); wear(t); }
 function wear(t) { const me = c.me, k = tab; c.audio.play('servo', .6);
   if (k === 'paint') { const b = { ...me.build }; if (t.c) b.fin = t.c; else delete b.fin; me.build = b; }
   else if (k === 'aura' || k === 'trail') { const b = { ...me.build }; if (t.id) b[k] = t.id; else delete b[k]; me.build = b; }
   else { const on = L.state(me).on; if (t.id) on[k] = t.id; else delete on[k]; }
-  if (k === 'sound' && t.s) c.demo(t); c.store(); c.wore(); draw(); }
+  c.store(); c.wore(); draw(); }
 function forge(id) { const me = c.me; if (!L.forge(me, id)) return; c.audio.play('weld', .9); c.audio.play('lock', 1, .8); c.fx({ flash: .6, shake: .15 }); c.vib([30, 20, 60]); c.sparks.userData.emit(0, .2, 0, 70); c.hall.spark.intensity = 120; wear(findT(id)); }
 
 // what stands in the hall: your top with the tapped look on it
 function preview() { const me = c.me, t = pick !== null ? findT(pick) : null, b = { ...me.build };
-  if (t && tab === 'paint') { if (t.c) b.fin = t.c; else delete b.fin; } if (t && (tab === 'aura' || tab === 'trail')) { if (t.id) b[tab] = t.id; else delete b[tab]; } c.stage(b); }
+  if (t && tab === 'paint') { if (t.c) b.fin = t.c; else delete b.fin; } if (t && (tab === 'aura' || tab === 'trail')) { if (t.id) b[tab] = t.id; else delete b[tab]; } trailPreview = tab === 'trail' ? (t ? t.id || null : b.trail || null) : null; c.stage(b); }
 // called every frame in the hall while the locker is open
-export function hall(dt, wp, wt, port) { const r = c.show3; if (r) { r.pose(dt, 'join'); r.aura.userData.tick(c.clock, tab === 'aura' ? .8 : 0); }
+export function hall(dt, wp, wt, port) { const r = c.show3; if (r) { r.pose(dt, 'join'); r.aura.userData.tick(c.clock, tab === 'aura' ? .8 : 0);
+    if (trailPreview) { const a = c.clock * 2.7, q = 1.35 + Math.sin(c.clock * 2) * .12; r.trail.tick(Math.cos(a) * q, Math.sin(a) * q, 1); } else r.trail.m.visible = false;
+  }
   const o = .25 + Math.sin(c.clock * .25) * .12, D = port ? 13.5 : 8; wp.set(Math.sin(o) * D, port ? 2.2 : 1.8, Math.cos(o) * D); wt.set(port ? 0 : D * .27, port ? -2.1 : .1, 0); }

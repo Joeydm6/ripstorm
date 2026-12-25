@@ -115,7 +115,10 @@ function sigil(arch) { const s = [], P = f => { const a = new THREE.Shape(); f(a
 // a personal finish: one colour for the painted parts, the light seams and the gem
 // a finish: '#over' or '#over|#seams|metal'. Colours and metal are uniforms, so no paint ever needs its own shader.
 export const paintOf = s => { if (!s) return null; const [o, g, m] = String(s).split('|'); return { o, g: g || o, m: m ? +m : null }; };
-function finish(M, c) { const p = paintOf(c); if (!p) return M; const k = new THREE.Color(p.o), h = new THREE.Color(p.g); M.over.color.copy(k); if (p.m !== null) { M.over.metalness = p.m; M.over.roughness = Math.min(M.over.roughness, .1 + (1 - p.m) * .22); } M.glow.color.copy(h).lerp(new THREE.Color('#fff'), .25).multiplyScalar(2.2); M.gem.color.copy(p.g === p.o ? k : h); M.gem.emissive.copy(h); return M; }
+function finish(M, c) { const p = paintOf(c); if (!p) return M; const k = new THREE.Color(p.o), h = new THREE.Color(p.g); M.over.color.copy(k); if (p.m !== null) { M.over.metalness = p.m; M.over.roughness = Math.min(M.over.roughness, .055 + (1 - p.m) * .18); M.over.clearcoat = 1; M.over.clearcoatRoughness = .035; }
+  // Premium finishes read as layered lacquer under the storm lights, while the rest stays factory metal.
+  if (M.over.iridescence !== undefined && p.m !== null) { M.over.iridescence = .34 + p.m * .38; M.over.iridescenceIOR = 1.42; M.over.iridescenceThicknessRange = [120, 420]; }
+  M.glow.color.copy(h).lerp(new THREE.Color('#fff'), .25).multiplyScalar(2.5); M.gem.color.copy(p.g === p.o ? k : h); M.gem.emissive.copy(h); M.gem.emissiveIntensity = Math.max(M.gem.emissiveIntensity || 0, .55); return M; }
 export function buildTop(world, arch, own) {
   const U = own ? { value: 0 } : wearUniform; WU = U;
   const B = typeof arch === 'string' ? Object.fromEntries(SLOTS.map(([s]) => [s, arch])) : arch, only = own && own.only, lib = {}, mt = a => lib[a] ??= finish(mats(world, a), B.fin);
