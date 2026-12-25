@@ -1,6 +1,7 @@
 // Building blocks for the arenas: sky, water, weather, crowd and bowl. Shared shaders, so every arena reuses the same programs.
 import { THREE as T, metal, glowMat, lathe, rng } from '../kit.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { crowd as paintCrowd } from '../crowd.js';
 export { T, metal, glowMat, lathe, rng };
 export const TAU = Math.PI * 2, TIME = { value: 0 }, PS = { value: 400 }, FLASH = { value: 0 };
 export const col = c => new T.Color(c), v3 = (...a) => new T.Vector3(...a);
@@ -77,19 +78,10 @@ export function splashes(o) { const u = { t: TIME, rate: { value: o.rate || 1.6 
     fragmentShader: `uniform vec3 c;uniform float op;varying vec2 v;varying float ph;void main(){float d=length(v);float a=(smoothstep(.7,.92,d)*smoothstep(1.,.93,d)+smoothstep(.3,0.,d)*(1.-ph)*1.4)*(1.-ph)*op;if(a<.01)discard;gl_FragColor=vec4(c,a);${OUT}}` }));
   const s = new T.Mesh(quads(o.n), m); s.frustumCulled = false; return s; }
 
-/* crowd: instanced spectators, one draw call, jump when the fight heats up */
-let fanG = null;
-function fan() { if (fanG) return fanG; const box = (w, h, d, x, y, z, arm) => { const g = new T.CylinderGeometry(w * .42, w * .56, h, 6, 1, arm !== 0).toNonIndexed(); g.scale(1, 1, d / w); g.translate(x, y, z); g.setAttribute('arm', new T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(arm), 1)); return g; }, head = new T.IcosahedronGeometry(.145, 0).toNonIndexed(); head.translate(0, .83, 0); head.setAttribute('arm', new T.BufferAttribute(new Float32Array(head.attributes.position.count).fill(3), 1));
-  return fanG = mergeGeometries([box(.3, .32, .2, 0, .16, 0, 2), box(.38, .4, .22, 0, .5, 0, 0), head, box(.09, .4, .1, -.25, .5, 0, 1), box(.09, .4, .1, .25, .5, 0, 1)]); }
-export function crowd(spots, o) { const U = { t: TIME, e: { value: 0 }, tint: { value: col(o.tint || '#fff') }, fogC: { value: col(o.fog || '#000') }, fogN: { value: v3(o.fogNear ?? 20, o.fogFar ?? 60, 0) } };
-  const m = new T.ShaderMaterial({ uniforms: U, vertexShader: 'attribute float arm;attribute vec4 c;varying vec3 v;varying float fd;uniform float t,e;uniform vec3 tint,fogN;void main(){vec3 p=position;float ph=c.w*6.28,j=abs(sin(t*(3.2+c.w*2.4)+ph));if(arm>.5&&arm<1.5){float up=smoothstep(.25,.9,e+.25*sin(t*.7+ph*3.));float a=up*2.6+.3*sin(t*5.+ph)*up;float s=sign(p.x);vec2 q=vec2(abs(p.x)-.21,p.y-.68);p.x=s*(.21+q.x*cos(a)-q.y*sin(a)*.35);p.y=.68+q.x*sin(a)*.4-abs(q.y)*-cos(3.14-a);}p.y+=j*(.03+.24*e*step(.25,c.w));vec4 w=modelMatrix*instanceMatrix*vec4(p,1.);vec3 N=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal);float d=.3+.8*max(dot(N,normalize(vec3(-w.x,6.,-w.z))),0.)+.2*max(N.y,0.);vec3 b=arm>2.5?vec3(.6,.47,.4)*(.6+c.w*.5):arm>1.5?c.rgb*.28:arm>.5?mix(c.rgb,vec3(.55,.45,.38),.3):c.rgb;float gr=dot(b,vec3(.33));b=mix(b,vec3(gr),.3);v=b*d*tint*(1.+e*.3);vec4 mv=viewMatrix*w;fd=smoothstep(fogN.x,fogN.y,-mv.z);gl_Position=projectionMatrix*mv;}',
-    fragmentShader: `varying vec3 v;varying float fd;uniform vec3 fogC;void main(){gl_FragColor=vec4(mix(v,fogC,fd),1.);${OUT}}` });
-  const r = rng(spots.length + 5), pal = (o.pal || ['#f5e90a', '#6ff0e2', '#ee4f1c', '#e6efec', '#1d6b70', '#94b8b6']).map(col), im = new T.InstancedMesh(fan().clone(), m, spots.length), C = new Float32Array(spots.length * 4), q = new T.Object3D();
-  spots.forEach(([x, y, z, a], i) => { q.position.set(x, y, z); q.rotation.set(0, a ?? Math.atan2(x, z) + Math.PI, 0); q.scale.setScalar(.95 + r() * .25); q.updateMatrix(); im.setMatrixAt(i, q.matrix); const c = pal[r() * pal.length | 0], l = .55 + r() * .6; C.set([c.r * l, c.g * l, c.b * l, r()], i * 4); });
-  im.geometry.setAttribute('c', new T.InstancedBufferAttribute(C, 4)); im.frustumCulled = false; let ex = 0;
-  im.userData = { cheer: k => { ex = Math.max(ex, k); }, tick: dt => { ex += (.08 - ex) * Math.min(1, dt * .75); U.e.value = Math.min(1, ex); } }; return im; }
+/* crowd: painted spectators on camera-facing cards (crowd.js), one draw call, they jump and cheer when the fight heats up */
+export function crowd(spots, o) { return paintCrowd(spots, { ...o, time: TIME, rng: rng(spots.length + 5) }); }
 // rows of spectators along an arc: radius, height, from angle, to angle, rows, row step out, row step up
-export function rows(r0, y0, a0, a1, n, dr = .9, dy = .55, gap = .52, keep = .88, seed = 9) { const r = rng(seed), out = []; for (let k = 0; k < n; k++) { const R = r0 + k * dr, m = Math.floor((a1 - a0) * R / gap); for (let i = 0; i < m; i++) if (r() < keep) { const a = a0 + (i + .5 + (r() - .5) * .3) / m * (a1 - a0); out.push([R * Math.cos(a), y0 + k * dy, R * Math.sin(a)]); } } return out; }
+export function rows(r0, y0, a0, a1, n, dr = .9, dy = .55, gap = .52, keep = .88, seed = 9) { const r = rng(seed), out = []; for (let k = 0; k < n; k++) { const R = r0 + k * dr, m = Math.floor((a1 - a0) * R / (gap * .8)); /* packed closer than the old block figures */ for (let i = 0; i < m; i++) if (r() < keep) { const a = a0 + (i + .5 + (r() - .5) * .3) / m * (a1 - a0); out.push([R * Math.cos(a), y0 + k * dy, R * Math.sin(a)]); } } return out; }
 
 /* the bowl: lathe floor painted per arena, a rim lip, plates and light seams, merged per material */
 export const base = r => .052 * r * r + .02 * Math.max(0, r - 2.2) ** 2;

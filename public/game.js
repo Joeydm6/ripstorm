@@ -82,7 +82,7 @@ function applySet() { audio.vol.music = me.set.music / 100; audio.vol.sfx = me.s
 /* ---------- state ---------- */
 let mode = 'boot', foe = P.RIVALS[0], rigs = [], show3 = null, F = null, clock = 0, acc = 0, evi = 0, ts = 1, stop = 0, slow = 0, shake = 0, flash = 0, lines = 0, endT = 0, vsT = 0, pts = [0, 0], tune = [{}, {}], prev = {}, round = 1, orbit = .5, zoom = 1, seed = 1, fpsN = 0, fpsT = 0, sel = 'slagring', pick = 0, exT = 0, dropT = 9, dropFrom = null, log = null, inHall = false, hOrb = .4, hOrbT = .4;
 const cp = new T.Vector3(0, 4, 9), ct = new T.Vector3(), wp = new T.Vector3(), wt = new T.Vector3(), aim = { pos: 0, tilt: .35 };
-const show = (...ids) => document.querySelectorAll('.scr').forEach(e => e.classList.toggle('on', ids.includes(e.id)));
+const show = (...ids) => { document.querySelectorAll('.scr').forEach(e => e.classList.toggle('on', ids.includes(e.id))); if (!ids.includes('hud')) document.getElementById('rres')?.classList.remove('on'); };
 function setHall(v) { if (inHall === v) return; inHall = v; const s = v ? hall.scene : scene; rp.scene = s; s.add(sparks); s.add(pop); cut = true; }
 let cut = true;
 const rip = new Rip({ scene, cam, gun, sparks, ring: ringAt, say, audio, aim0: aim, pad: $('#rip'), kick: (s, f, l = 0) => { shake = Math.max(shake, s); flash = Math.max(flash, f); if (l) lines = Math.max(lines, l); } });
