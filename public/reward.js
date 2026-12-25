@@ -133,7 +133,7 @@ function lookCard() { const it = L.get(X.look.id), R = L.RAR[it.r], me = c.me, o
   $('#xFit').hidden = on; $('#xFit').textContent = 'Wear it'; $('#xOn').textContent = more ? 'Next' : 'Continue'; $('#xOn').className = on ? 'go' : 'alt'; $('#xr .ac').classList.toggle('one', on); }
 function wear() { const it = L.get(X.look.id), me = c.me; if (it.k === 'paint') me.build = { ...me.build, fin: it.c }; else if (it.k === 'aura' || it.k === 'trail') me.build = { ...me.build, [it.k]: it.id }; else L.state(me).on[it.k] = it.id;
   c.store(); c.wore?.(); c.audio.play('lock', .9, 1.2); c.vib(20); if (it.k === 'sound') demo(it); $('#xFit').hidden = true; $('#xOn').className = 'go'; $('#xr .ac').classList.add('one'); }
-export function demo(it) { const a = c.audio, k = a.kit; a.kit = it.s; a.last = 0; a.hit(.7, -.3); setTimeout(() => { a.last = 0; a.hit(.9, .3); }, 260); setTimeout(() => { a.big(0); a.kit = k; }, 560); }
+export function demo(it) { c.audio.preview(it?.s || {}); }
 function stripUp() { const el = $('#roll .trk'), items = L.strip(X.look.id, 44, 37); el.innerHTML = items.map(i => `<div class="cell" style="--rc:${L.RAR[i.r].c}"><i>${L.icon(i)}</i><b>${esc(i.n)}</b></div>`).join(''); el.style.transform = 'translateX(0)'; X.roll = { k: -1, x: 0, end: 0, cell: -1, at: 37, D: X.fast ? 2.4 : 3.6, j: (Math.random() - .5) * .6 }; }
 const rollEnd = (R, w, cw) => R.end ||= R.at * cw + cw * (.5 + R.j * .7) - w / 2;
 function rollTick(dt) { const R = X.roll; if (!R || R.k < 0 || R.k >= 1) return; const el = $('#roll .trk'), w = $('#roll .win').clientWidth, cw = el.firstElementChild.offsetWidth + 8;

@@ -36,12 +36,12 @@ function draw() { const me = c.me, L0 = L.state(me), all = L.ITEMS.length, have 
 // the line above the grid: what the tapped look is, and the forge button when it is not yours yet
 function sel() { const t = pick !== null ? findT(pick) : list0(), el = $('#lsel'); if (!t) { el.innerHTML = ''; return; } const R = L.RAR[t.r], L0 = L.state(c.me);
   const what = t.k ? `${R.n} ${L.CAT[t.k].toLowerCase()}` : t.src || 'Default', txt = t.k ? L.line(t) : t.own ? 'Comes with your top.' : `Unlocks at ${t.src.toLowerCase()}.`;
-  const listen = t.k === 'sound' && t.own ? `<button class="listen" data-demo="${t.id}" aria-label="Preview ${esc(t.n)}">Preview</button>` : '';
+  const listen = t.k === 'sound' ? `<button class="listen" data-demo="${t.id}" aria-label="Preview ${esc(t.n)}">Preview</button>` : '';
   const act = t.own ? `${listen}${isOn(t) ? '<span class="on">Worn</span>' : ''}` : R ? `<button class="go" data-id="${t.id}" ${L0.frag < R.cost ? 'disabled' : ''}>Forge<small>${R.cost} shards</small></button>` : '';
   el.style.setProperty('--rc', R ? R.c : '#a9c6c4'); el.innerHTML = `<i>${ico(t)}</i><div><span class="tag">${what}</span><b>${esc(t.n)}</b><p>${esc(txt)}${t.own || !R || L0.frag >= R.cost ? '' : ` You have ${L0.frag}.`}</p></div>${act}`; }
 const list0 = () => tiles(tab).find(isOn) || tiles(tab)[0];
 
-function tap(id) { const t = findT(id); if (!t) return; pick = id; if (!t.own) { c.audio.play('servo', .5, 1.3); draw(); return; } if (t.k === 'sound' && t.s) c.demo(t); wear(t); }
+function tap(id) { const t = findT(id); if (!t) return; pick = id; if (t.k === 'sound' && t.s) c.demo(t); if (!t.own) { draw(); return; } wear(t); }
 function wear(t) { const me = c.me, k = tab; c.audio.play('servo', .6);
   if (k === 'paint') { const b = { ...me.build }; if (t.c) b.fin = t.c; else delete b.fin; me.build = b; }
   else if (k === 'aura' || k === 'trail') { const b = { ...me.build }; if (t.id) b[k] = t.id; else delete b[k]; me.build = b; }
@@ -51,7 +51,7 @@ function forge(id) { const me = c.me; if (!L.forge(me, id)) return; c.audio.play
 
 // what stands in the hall: your top with the tapped look on it
 function preview() { const me = c.me, t = pick !== null ? findT(pick) : null, b = { ...me.build };
-  if (t && tab === 'paint') { if (t.c) b.fin = t.c; else delete b.fin; } if (t && (tab === 'aura' || tab === 'trail')) { if (t.id) b[tab] = t.id; else delete b[tab]; } trailPreview = tab === 'trail' ? (t ? t.id || null : b.trail || null) : null; c.stage(b); }
+  if (t && tab === 'paint') { if (t.c) b.fin = t.c; else delete b.fin; } if (t && (tab === 'aura' || tab === 'trail')) { if (t.id) b[tab] = t.id; else delete b[tab]; } trailPreview = tab === 'trail'; c.stage(b); }
 // called every frame in the hall while the locker is open
 export function hall(dt, wp, wt, port) { const r = c.show3; if (r) { r.pose(dt, 'join'); r.aura.userData.tick(c.clock, tab === 'aura' ? .8 : 0);
     if (trailPreview) { const a = c.clock * 2.7, q = 1.35 + Math.sin(c.clock * 2) * .12; r.trail.tick(Math.cos(a) * q, Math.sin(a) * q, 1); } else r.trail.m.visible = false;

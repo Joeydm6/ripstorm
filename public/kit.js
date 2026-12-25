@@ -115,9 +115,11 @@ function sigil(arch) { const s = [], P = f => { const a = new THREE.Shape(); f(a
 // a personal finish: one colour for the painted parts, the light seams and the gem
 // a finish: '#over' or '#over|#seams|metal'. Colours and metal are uniforms, so no paint ever needs its own shader.
 export const paintOf = s => { if (!s) return null; const [o, g, m] = String(s).split('|'); return { o, g: g || o, m: m ? +m : null }; };
-function finish(M, c) { const p = paintOf(c); if (!p) return M; const k = new THREE.Color(p.o), h = new THREE.Color(p.g); M.over.color.copy(k); if (p.m !== null) { M.over.metalness = p.m; M.over.roughness = Math.min(M.over.roughness, .055 + (1 - p.m) * .18); M.over.clearcoat = 1; M.over.clearcoatRoughness = .035; }
+function finish(M, c) { const p = paintOf(c); if (!p) return M; const k = new THREE.Color(p.o), h = new THREE.Color(p.g), legendary = (p.m || 0) >= .9; M.over.color.copy(k); if (p.m !== null) { M.over.metalness = p.m; M.over.roughness = Math.min(M.over.roughness, .055 + (1 - p.m) * .18); M.over.clearcoat = 1; M.over.clearcoatRoughness = .035; }
   // Premium finishes read as layered lacquer under the storm lights, while the rest stays factory metal.
   if (M.over.iridescence !== undefined && p.m !== null) { M.over.iridescence = .34 + p.m * .38; M.over.iridescenceIOR = 1.42; M.over.iridescenceThicknessRange = [120, 420]; }
+  // Legendary paint reaches the outer plate and weight disc, so it changes the silhouette at a glance.
+  if (legendary) { M.plate.color.lerp(k, .7); M.disc.color.lerp(k, .42); [M.plate, M.disc].forEach(m => { m.metalness = Math.max(m.metalness, .65); m.roughness = Math.min(m.roughness, .16); m.clearcoat = 1; m.clearcoatRoughness = .045; }); }
   M.glow.color.copy(h).lerp(new THREE.Color('#fff'), .25).multiplyScalar(2.5); M.gem.color.copy(p.g === p.o ? k : h); M.gem.emissive.copy(h); M.gem.emissiveIntensity = Math.max(M.gem.emissiveIntensity || 0, .55); return M; }
 export function buildTop(world, arch, own) {
   const U = own ? { value: 0 } : wearUniform; WU = U;
