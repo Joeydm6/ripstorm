@@ -14,6 +14,10 @@ async function call(path, body, method = body ? 'POST' : 'GET') {
 export async function signUp(code, name, pass) { const j = await call('/signup', { code, name, pass }); keep({ token: j.token, name: j.name }); return j; }
 export async function signIn(name, pass) { const j = await call('/signin', { name, pass }); keep({ token: j.token, name: j.name }); return j; }
 export const signOut = () => keep(null);
+export const createTournament = () => call('/tournament', {});
+export const joinTournament = id => call(`/tournament/${id}/join`, {});
+export const tournament = id => call(`/tournament/${id}`);
+export const tournamentRoom = id => call(`/tournament/${id}/room`, {});
 
 // cloud save: the whole progress object. The side with more XP wins on sign in; after that every local save is pushed a few seconds later.
 export const pull = () => call('/save');
@@ -24,8 +28,8 @@ addEventListener('pagehide', () => { if (acct && last) { clearTimeout(saveT); fe
 // a room code: five letters and digits without the ones that look alike
 export const code = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
 // the room socket reconnects on its own for 30 seconds, so a phone that loses signal keeps its seat
-export function room(id, hello, on) { let ws = null, dead = false, tries = 0, t0 = 0, ping = 0, was = false;
-  const open = () => { ws = new WebSocket(API.replace(/^http/, 'ws') + `/room/${id}?t=${encodeURIComponent(acct.token)}`);
+export function room(id, hello, on, cup = '') { let ws = null, dead = false, tries = 0, t0 = 0, ping = 0, was = false;
+  const open = () => { ws = new WebSocket(API.replace(/^http/, 'ws') + `/room/${id}?t=${encodeURIComponent(acct.token)}${cup ? `&cup=${encodeURIComponent(cup)}` : ''}`);
     ws.onopen = () => { was = true; tries = 0; t0 = 0; ws.send(JSON.stringify({ t: 'hello', ...hello() })); clearInterval(ping); ping = setInterval(() => send({ t: 'ping' }), 20000); on({ t: 'open' }); };
     ws.onmessage = e => { try { on(JSON.parse(e.data)); } catch { } };
     ws.onclose = () => { clearInterval(ping); if (dead) return; t0 ||= Date.now(); if (!was && tries >= 2) { on({ t: 'lost', never: true }); return; } if (Date.now() - t0 > 30000) { on({ t: 'lost' }); return; } on({ t: 'retry' }); setTimeout(open, Math.min(4000, 500 * 2 ** tries++)); }; };

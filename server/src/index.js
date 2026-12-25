@@ -50,9 +50,16 @@ export default { async fetch(req, env) {
     if (path === '/save') { const u = await who(env, (req.headers.get('Authorization') || '').replace('Bearer ', '')); if (!u) return json(h, { error: 'Sign in again.' }, 401); const db = store(env);
       if (req.method === 'GET') return json(h, (await db.getSave(u.id)) || { data: null });
       if (req.method === 'PUT') { const t = await req.text(); if (t.length > 200000) return json(h, { error: 'Save too big.' }, 413); await db.putSave(u.id, JSON.parse(t).data); return json(h, { ok: true }); } }
+    const cup = /^\/tournament\/([A-Z0-9]{5})(?:\/(join|room))?$/.exec(path);
+    if (cup) { const u = await who(env, (req.headers.get('Authorization') || '').replace('Bearer ', '')); if (!u) return json(h, { error: 'Sign in again.' }, 401);
+      const d = env.TOURN.get(env.TOURN.idFromName(cup[1]));
+      const r = await d.fetch(new Request('https://tournament/' + (cup[2] || 'state'), { method: req.method, headers: { 'X-Player': JSON.stringify({ id: u.id, name: u.name }), 'Content-Type': 'application/json' } }));
+      return new Response(r.body, { status: r.status, headers: { ...h, 'Content-Type': 'application/json' } }); }
+    if (path === '/tournament' && req.method === 'POST') { const u = await who(env, (req.headers.get('Authorization') || '').replace('Bearer ', '')); if (!u) return json(h, { error: 'Sign in again.' }, 401); let id;
+      for (let n = 0; n < 4; n++) { id = Array.from(crypto.getRandomValues(new Uint8Array(5)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join(''); const d = env.TOURN.get(env.TOURN.idFromName(id)); const r = await d.fetch(new Request('https://tournament/create', { method: 'POST', headers: { 'X-Player': JSON.stringify({ id: u.id, name: u.name }) } })); if (r.ok) return json(h, { ...(await r.json()), id }); } return json(h, { error: 'Could not make a bracket.' }, 503); }
     const m = /^\/room\/([A-Z0-9]{5})$/.exec(path);
     if (m) { if (req.headers.get('Upgrade') !== 'websocket') return json(h, { error: 'WebSocket only.' }, 426); const u = await who(env, url.searchParams.get('t')); if (!u) return json(h, { error: 'Sign in again.' }, 401);
-      const r = new Request(req); r.headers.set('X-Player', JSON.stringify({ id: u.id, name: u.name })); return env.ROOM.get(env.ROOM.idFromName(m[1])).fetch(r); }
+      const r = new Request(req); r.headers.set('X-Player', JSON.stringify({ id: u.id, name: u.name })); const cupId = /^[A-Z0-9]{5}$/.test(url.searchParams.get('cup') || '') && url.searchParams.get('cup'); if (cupId) { const q = await env.TOURN.get(env.TOURN.idFromName(cupId)).fetch(new Request('https://tournament/authorize', { headers: { 'X-Player': JSON.stringify({ id: u.id, name: u.name }), 'X-Room': m[1] } })); if (!q.ok) return json(h, await q.json(), q.status); r.headers.set('X-Tournament', cupId); } return env.ROOM.get(env.ROOM.idFromName(m[1])).fetch(r); }
     if (path === '/dev/invite' && !env.DATABASE_URL && req.method === 'POST') { const { code } = await req.json(); await env.STORE.get(env.STORE.idFromName('dev')).invite((await sha(code)).slice(0, 16)); return json(h, { ok: true }); }
     return json(h, { error: 'Not found.' }, 404);
   } catch (e) { return json(h, { error: 'Server error.' }, 500); } } };
@@ -64,6 +71,7 @@ const r4 = v => Math.round(v * 1e3) / 1e3, cl = (x, a, b) => Math.min(b, Math.ma
 const okBuild = b => b && typeof b === 'object' && ['kern', 'slagring', 'frame', 'schijf', 'hoogtestuk', 'punt'].every(s => ['aanval', 'verdediging', 'uithouding', 'balans'].includes(b[s]));
 const okTune = t => ({ weight: cl(Math.round(+t?.weight || 0), -1, 1), clamp: cl(Math.round(+t?.clamp || 0), -1, 1), tip: cl(Math.round(+t?.tip || 0), -1, 1) });
 const okLaunch = l => ({ power: cl(+l?.power || 0, .05, 1), straight: cl(+l?.straight || 0, 0, 1), pos: cl(+l?.pos || 0, -1, 1), tilt: cl(+l?.tilt || 0, 0, 1) });
+const okArena = a => ['platform', 'rime', 'reef', 'sinkhole', 'deck'].includes(a) ? a : 'platform';
 export function runRound(entries, seed, bowl = 'platform') {
   const F = createFight(entries, seed, bowl), track = []; let n = 0;
   const rec = () => track.push(F.tops.flatMap(s => [...DYN.map(k => r4(s[k])), ...FLAG.map(k => s[k] ? 1 : 0)]));
@@ -72,29 +80,51 @@ export function runRound(entries, seed, bowl = 'platform') {
   return { seed, bowl, dt: DT * EVERY, track, events: F.events.map(e => { const o = {}; for (const k in e) o[k] = typeof e[k] === 'number' ? r4(e[k]) : e[k]; return o; }), end, dur: r4(F.t), winner: F.winner, cause: F.cause, DYN, FLAG };
 }
 export class Room extends DurableObject {
-  constructor(ctx, env) { super(ctx, env); this.env = env; this.s = null; ctx.blockConcurrencyWhile(async () => { this.s = (await ctx.storage.get('s')) || { seats: [null, null], pts: [0, 0], round: 1, rips: [null, null], rounds: [], again: [false, false], over: false, gone: [0, 0] }; }); }
+  constructor(ctx, env) { super(ctx, env); this.env = env; this.s = null; ctx.blockConcurrencyWhile(async () => { this.s = (await ctx.storage.get('s')) || { seats: [null, null], pts: [0, 0], round: 1, rips: [null, null], rounds: [], again: [false, false], over: false, gone: [0, 0], arena: 'platform' }; }); }
   save() { return this.ctx.storage.put('s', this.s); }
   sockets(i) { return this.ctx.getWebSockets(String(i)); }
   send(i, m) { const t = JSON.stringify(m); for (const w of this.sockets(i)) try { w.send(t); } catch { } }
   all(m) { this.send(0, m); this.send(1, m); }
-  view(i) { const s = this.s; return { t: 'room', you: i, seats: s.seats.map(p => p && { name: p.name, top: p.top, build: p.build, title: p.title, on: this.sockets(s.seats.indexOf(p)).length > 0 }), pts: s.pts, round: s.round, ripped: s.rips.map(Boolean), over: s.over }; }
-  async fetch(req) { const p = JSON.parse(req.headers.get('X-Player')), s = this.s; let i = s.seats.findIndex(x => x?.id === p.id);
+  async done() { const s = this.s, winner = s.seats[s.pts[0] >= 3 ? 0 : 1].id; try { await store(this.env).match({ room: this.ctx.id.toString().slice(0, 16), a: s.seats[0].id, b: s.seats[1].id, winner, rounds: s.rounds }); } catch { } if (s.cup) try { await this.env.TOURN.get(this.env.TOURN.idFromName(s.cup)).fetch(new Request('https://tournament/result', { method: 'POST', headers: { 'X-Room': this.ctx.id.toString(), 'Content-Type': 'application/json' }, body: JSON.stringify({ winner }) })); } catch { } }
+  view(i) { const s = this.s; return { t: 'room', you: i, seats: s.seats.map(p => p && { name: p.name, top: p.top, build: p.build, title: p.title, on: this.sockets(s.seats.indexOf(p)).length > 0 }), pts: s.pts, round: s.round, ripped: s.rips.map(Boolean), over: s.over, arena: s.arena }; }
+  async fetch(req) { const p = JSON.parse(req.headers.get('X-Player')), s = this.s, cup = req.headers.get('X-Tournament'); if (s.cup && cup !== s.cup) return new Response('Tournament match only', { status: 403 }); if (cup && !s.cup) { s.cup = cup; s.arena = 'platform'; await this.save(); } let i = s.seats.findIndex(x => x?.id === p.id);
     if (i < 0) { i = s.seats.findIndex(x => !x); if (i < 0) return new Response('Room is full', { status: 409 }); s.seats[i] = { id: p.id, name: p.name }; await this.save(); }
     const [a, b] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(b, [String(i)]); const back = !!s.gone[i]; s.gone[i] = 0; await this.save(); if (back) this.send(1 - i, { t: 'back', i });
     return new Response(null, { status: 101, webSocket: a }); }
   async webSocketMessage(ws, raw) { const i = +this.ctx.getTags(ws)[0], s = this.s; let m; try { m = JSON.parse(raw); } catch { return; }
     if (m.t === 'hello') { if (!okBuild(m.build)) return ws.send(JSON.stringify({ t: 'error', error: 'Bad build.' })); const lk = m.look || {}, str = (v, n) => typeof v === 'string' ? v.slice(0, n) : undefined;
-      Object.assign(s.seats[i], { build: m.build, top: str(m.top, 16) || 'Top', title: str(m.title, 24) || '', look: { fin: str(lk.fin, 40), aura: str(lk.aura, 32), trail: str(lk.trail, 32) } }); await this.save(); this.all({ t: 'seats', seats: s.seats.map(x => x && { name: x.name, top: x.top, build: x.build, title: x.title, look: x.look }) }); ws.send(JSON.stringify(this.view(i))); return; }
+      if (!s.cup && !s.seats[1] && i === 0) s.arena = okArena(m.arena); // the host chooses once, before their friend joins
+      Object.assign(s.seats[i], { build: m.build, top: str(m.top, 16) || 'Top', title: str(m.title, 24) || '', look: { fin: str(lk.fin, 40), aura: str(lk.aura, 32), trail: str(lk.trail, 32) } }); await this.save(); this.all({ t: 'seats', arena: s.arena, seats: s.seats.map(x => x && { name: x.name, top: x.top, build: x.build, title: x.title, look: x.look }) }); ws.send(JSON.stringify(this.view(i))); return; }
     if (m.t === 'ping') return ws.send('{"t":"pong"}');
     if (m.t === 'rip') { if (s.over || m.round !== s.round || s.rips[i] || !s.seats[0]?.build || !s.seats[1]?.build) return; s.rips[i] = { launch: okLaunch(m.launch), tune: okTune(m.tune) }; await this.save(); this.send(1 - i, { t: 'ripped', i }); if (s.rips[0] && s.rips[1]) await this.fight(); return; }
     if (m.t === 'again') { if (!s.over) return; s.again[i] = true; await this.save(); this.send(1 - i, { t: 'again', i }); if (s.again[0] && s.again[1]) { Object.assign(s, { pts: [0, 0], round: 1, rips: [null, null], rounds: [], again: [false, false], over: false }); await this.save(); this.all({ t: 'rematch' }); } } }
   async fight() { const s = this.s, seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0, entries = [0, 1].map(k => ({ type: s.seats[k].build, tune: s.rips[k].tune, launch: s.rips[k].launch }));
-    const r = runRound(entries, seed), w = r.winner, p = POINTS[r.cause] || 1; if (w === 0 || w === 1) s.pts[w] = Math.min(3, s.pts[w] + p);
+    const r = runRound(entries, seed, s.arena), w = r.winner, p = POINTS[r.cause] || 1; if (w === 0 || w === 1) s.pts[w] = Math.min(3, s.pts[w] + p);
     s.rounds.push({ seed, entries, winner: w, cause: r.cause }); const round = s.round; s.round++; s.rips = [null, null]; s.over = s.pts[0] >= 3 || s.pts[1] >= 3;
-    await this.save(); this.all({ t: 'fight', round, entries, pts: s.pts, over: s.over, ...r });
-    if (s.over) { try { await store(this.env).match({ room: this.ctx.id.toString().slice(0, 16), a: s.seats[0].id, b: s.seats[1].id, winner: s.seats[s.pts[0] >= 3 ? 0 : 1].id, rounds: s.rounds }); } catch { } } }
+    await this.save(); this.all({ t: 'fight', round, entries, pts: s.pts, over: s.over, arena: s.arena, ...r });
+    if (s.over) await this.done(); }
   // a player who drops out has 30 seconds to come back, then loses the round they are in
   async webSocketClose(ws) { const i = +this.ctx.getTags(ws)[0]; if (this.sockets(i).some(w => w !== ws && w.readyState === 1)) return; this.s.gone[i] = Date.now(); await this.save(); this.send(1 - i, { t: 'left', i, wait: 30 }); await this.ctx.storage.setAlarm(Date.now() + 30000); }
   async webSocketError(ws) { return this.webSocketClose(ws); }
-  async alarm() { const s = this.s; for (const i of [0, 1]) if (s.gone[i] && Date.now() - s.gone[i] >= 29000 && !s.over && this.sockets(i).length === 0) { const w = 1 - i; s.pts[w] = Math.min(3, s.pts[w] + 1); s.rounds.push({ forfeit: i }); s.round++; s.rips = [null, null]; s.over = s.pts[w] >= 3; s.gone[i] = Date.now(); await this.save(); this.send(w, { t: 'forfeit', i, pts: s.pts, round: s.round, over: s.over }); if (!s.over) await this.ctx.storage.setAlarm(Date.now() + 30000); } }
+  async alarm() { const s = this.s; for (const i of [0, 1]) if (s.gone[i] && Date.now() - s.gone[i] >= 29000 && !s.over && this.sockets(i).length === 0) { const w = 1 - i; s.pts[w] = Math.min(3, s.pts[w] + 1); s.rounds.push({ forfeit: i }); s.round++; s.rips = [null, null]; s.over = s.pts[w] >= 3; s.gone[i] = Date.now(); await this.save(); this.send(w, { t: 'forfeit', i, pts: s.pts, round: s.round, over: s.over }); if (s.over) await this.done(); else await this.ctx.storage.setAlarm(Date.now() + 30000); } }
+}
+
+/* ---------- eight friends, one clean bracket ---------- */
+const cupCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+export class Tournament extends DurableObject {
+  constructor(ctx, env) { super(ctx, env); this.ctx = ctx; this.env = env; this.s = null; ctx.blockConcurrencyWhile(async () => { this.s = (await ctx.storage.get('s')) || { seats: [], matches: [], started: false, champion: null }; }); }
+  async save() { await this.ctx.storage.put('s', this.s); }
+  me(req) { try { return JSON.parse(req.headers.get('X-Player')); } catch { return null; } }
+  publicFor(id) { const s = this.s, mine = s.seats.some(p => p.id === id); return { ok: true, you: id, seats: s.seats.map(p => ({ id: p.id, name: p.name })), started: s.started, champion: s.champion && { id: s.champion.id, name: s.champion.name }, matches: s.matches.map(m => ({ round: m.round, slot: m.slot, a: m.a && { id: m.a.id, name: m.a.name }, b: m.b && { id: m.b.id, name: m.b.name }, winner: m.winner && { id: m.winner.id, name: m.winner.name }, room: mine && (m.a?.id === id || m.b?.id === id) && !m.winner ? m.room : undefined })) }; }
+  start() { const s = this.s, shuffled = [...s.seats]; for (let i = shuffled.length - 1; i; i--) { const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1); [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]; } s.started = true; s.matches = [0, 1, 2, 3].map(slot => ({ round: 1, slot, a: shuffled[slot * 2], b: shuffled[slot * 2 + 1], room: cupCode(), winner: null })); }
+  advance() { const s = this.s; for (const round of [1, 2]) { const here = s.matches.filter(m => m.round === round); if (here.length === (round === 1 ? 4 : 2) && here.every(m => m.winner) && !s.matches.some(m => m.round === round + 1)) { for (let slot = 0; slot < here.length / 2; slot++) s.matches.push({ round: round + 1, slot, a: here[slot * 2].winner, b: here[slot * 2 + 1].winner, room: cupCode(), winner: null }); } }
+    const final = s.matches.find(m => m.round === 3); if (final?.winner) s.champion = final.winner; }
+  async fetch(req) { const p = this.me(req), path = new URL(req.url).pathname, s = this.s;
+    if (path === '/result' && req.method === 'POST') { const roomId = req.headers.get('X-Room'), body = await req.json(), m = s.matches.find(x => x.room && !x.winner && this.env.ROOM.idFromName(x.room).toString() === roomId); if (!m || ![m.a.id, m.b.id].includes(body.winner)) return Response.json({ error: 'Bad result.' }, { status: 400 }); m.winner = m.a.id === body.winner ? m.a : m.b; this.advance(); await this.save(); return Response.json({ ok: true }); }
+    if (!p) return Response.json({ error: 'No player.' }, { status: 401 });
+    if (path === '/create') { if (s.seats.length) return Response.json({ error: 'Taken.' }, { status: 409 }); s.seats.push(p); await this.save(); return Response.json({ id: this.ctx.id.toString(), ...this.publicFor(p.id) }); }
+    if (path === '/join' && req.method === 'POST') { if (s.seats.some(x => x.id === p.id)) return Response.json(this.publicFor(p.id)); if (s.started) return Response.json({ error: 'This bracket has already started.' }, { status: 409 }); if (s.seats.length >= 8) return Response.json({ error: 'The bracket is full.' }, { status: 409 }); s.seats.push(p); if (s.seats.length === 8) this.start(); await this.save(); return Response.json(this.publicFor(p.id)); }
+    if (path === '/authorize') { const room = req.headers.get('X-Room'); const m = s.matches.find(x => x.room === room && !x.winner && (x.a?.id === p.id || x.b?.id === p.id)); return m ? Response.json({ ok: true }) : Response.json({ error: 'This is not your tournament match.' }, { status: 403 }); }
+    if (path === '/room') { const m = s.matches.find(x => !x.winner && (x.a?.id === p.id || x.b?.id === p.id)); return m ? Response.json({ room: m.room, round: m.round }) : Response.json({ room: null }); }
+    if (path === '/state') return Response.json(this.publicFor(p.id)); return Response.json({ error: 'Not found.' }, { status: 404 }); }
 }
