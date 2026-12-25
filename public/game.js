@@ -10,7 +10,7 @@ import * as LK from './locker.js';
 import * as ON from './online.js';
 import { Rip } from './rip.js';
 import { makeFinish, teeter } from './finish.js';
-import { arenas, homeOf, arenaName } from './arenas.js';
+import { arenas, homeOf, ARENAS } from './arenas.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -30,8 +30,8 @@ const add3 = o => { o.frustumCulled = false; scene.add(o); return o; }, glowM = 
 class Trail { constructor(c, n = 34, c2 = null, w = 1) { this.n = n; this.c = new T.Color(c); this.w = .34 * w; const a = new T.Color(c), b = new T.Color(c2 && c2 !== 'hue' ? c2 : c), h = {}; a.getHSL(h); this.cs = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const q = i / (n - 1), k = c2 === 'hue' ? new T.Color().setHSL((h.h + q * .85) % 1, 1, .55) : a.clone().lerp(b, q); this.cs.set([k.r, k.g, k.b], i * 3); } this.q = new Float32Array(n * 3); this.h = 0; this.L = 0; const g = this.g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 6), 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(n * 6), 3)); const I = []; for (let i = 0; i < n - 1; i++) I.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(I); this.m = add3(new T.Mesh(g, glowM({ vertexColors: true, opacity: .55 }))); }
   // ring buffer, newest point first, so a frame allocates nothing
   at(i) { return ((this.h + i) % this.n) * 3; }
-  tick(x, z, k) { const n = this.n, Q = this.q; if (k > 0) { this.h = (this.h + n - 1) % n; const j = this.h * 3; Q[j] = x; Q[j + 1] = z; Q[j + 2] = k; if (this.L < n) this.L++; } else if (this.L) this.L--; const P = this.g.attributes.position, C = this.g.attributes.color, L = this.L; this.m.visible = L > 2; if (L < 3) return; for (let i = 0; i < n; i++) { const a = this.at(Math.min(i, L - 1)), b = this.at(Math.min(i + 1, L - 1)), q = this.at(Math.max(0, Math.min(i, L - 1) - 1)), ax = Q[a], az = Q[a + 1]; let dx = Q[q] - Q[b], dz = Q[q + 1] - Q[b + 1]; const l = Math.hypot(dx, dz) || 1, f = i < L ? 1 - i / n : 0, w = this.w * f, cs = this.cs, j = i * 3; dx /= l; dz /= l; const y = K.BOWL(Math.hypot(ax, az)) - .955; P.setXYZ(i * 2, ax - dz * w, y, az + dx * w); P.setXYZ(i * 2 + 1, ax + dz * w, y, az - dx * w); const v = f * f * Q[a + 2]; C.setXYZ(i * 2, cs[j] * v, cs[j + 1] * v, cs[j + 2] * v); C.setXYZ(i * 2 + 1, cs[j] * v, cs[j + 1] * v, cs[j + 2] * v); } P.needsUpdate = C.needsUpdate = true; }
-  drop() { scene.remove(this.m); this.g.dispose(); } }
+  tick(x, z, k, height) { const n = this.n, Q = this.q; if (k > 0) { this.h = (this.h + n - 1) % n; const j = this.h * 3; Q[j] = x; Q[j + 1] = z; Q[j + 2] = k; if (this.L < n) this.L++; } else if (this.L) this.L--; const P = this.g.attributes.position, C = this.g.attributes.color, L = this.L; this.m.visible = L > 2; if (L < 3) return; for (let i = 0; i < n; i++) { const a = this.at(Math.min(i, L - 1)), b = this.at(Math.min(i + 1, L - 1)), q = this.at(Math.max(0, Math.min(i, L - 1) - 1)), ax = Q[a], az = Q[a + 1]; let dx = Q[q] - Q[b], dz = Q[q + 1] - Q[b + 1]; const l = Math.hypot(dx, dz) || 1, f = i < L ? 1 - i / n : 0, w = this.w * f, cs = this.cs, j = i * 3; dx /= l; dz /= l; const y = height ?? (K.BOWL(Math.hypot(ax, az)) - .955); P.setXYZ(i * 2, ax - dz * w, y, az + dx * w); P.setXYZ(i * 2 + 1, ax + dz * w, y, az - dx * w); const v = f * f * Q[a + 2]; C.setXYZ(i * 2, cs[j] * v, cs[j + 1] * v, cs[j + 2] * v); C.setXYZ(i * 2 + 1, cs[j] * v, cs[j + 1] * v, cs[j + 2] * v); } P.needsUpdate = C.needsUpdate = true; }
+  drop() { this.m.removeFromParent(); this.m.material.dispose(); this.g.dispose(); } }
 // shock rings
 const rings = Array.from({ length: 5 }, () => { const m = add3(new T.Mesh(new T.RingGeometry(.94, 1, 72), glowM({ color: new T.Color(2.6, 2.7, 2.2) }))); m.rotation.x = -Math.PI / 2; m.visible = false; m.userData.t = 9; return m; }); let ri = 0;
 function ringAt(x, y, z, s) { const m = rings[ri++ % 5]; m.position.set(x, y, z); m.userData.t = 0; m.userData.s = Math.min(s, 3.6); m.visible = true; }
@@ -52,7 +52,7 @@ const pop = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthTest: fa
 function say(txt, x, y, z, s = 1, col, top) { if (!me.set.words || (!top && clock - lastPop < 2.4)) return; lastPop = clock + (top ? .6 : 0); s = Math.min(s, 1.1) * (top ? .62 : .4); pop.material.map = word(txt, col); pop.material.needsUpdate = true; pop.position.set(x, y, z); popT = 0; popS = s; pop.visible = true; pop.material.rotation = (Math.random() - .5) * .3; }
 
 /* ---------- a top on stage ---------- */
-class Rig { constructor(build, set = scene) { this.build = { ...build }; this.key = JSON.stringify(build); this.set = set; const type = build.slagring; K.setQuality(set === scene ? .36 : .56); this.g = new T.Group(); this.lean = new T.Group(); this.top = K.buildTop(W, this.build, true); const pc = K.paintOf(build.fin), au = L.get(build.aura), tr = L.get(build.trail), base = pc?.g || HUE[type]; this.aura = K.buildAura(au?.c || base, 0, au || {}); this.blur = K.buildBlur(this.top); this.lean.add(this.top, this.blur); this.g.add(this.lean, this.aura); this.outline(); set.add(this.g); this.trail = tr ? new Trail(tr.c, tr.len, tr.c2, tr.w) : new Trail(base); this.a = Math.random() * 6; this.boost = 0; this.x = 0; this.ex = 0; this.sel = null; this.slide = 0; this.reset(); }
+class Rig { constructor(build, set = scene) { this.build = { ...build }; this.key = JSON.stringify(build); this.set = set; const type = build.slagring; K.setQuality(set === scene ? .36 : .56); this.g = new T.Group(); this.lean = new T.Group(); this.top = K.buildTop(W, this.build, true); const pc = K.paintOf(build.fin), au = L.get(build.aura), tr = L.get(build.trail), base = pc?.g || HUE[type]; this.aura = K.buildAura(au?.c || base, 0, au || {}); this.blur = K.buildBlur(this.top); this.lean.add(this.top, this.blur); this.g.add(this.lean, this.aura); this.outline(); set.add(this.g); this.trail = tr ? new Trail(tr.c, tr.len, tr.c2, tr.w) : new Trail(base); set.add(this.trail.m); this.a = Math.random() * 6; this.boost = 0; this.x = 0; this.ex = 0; this.sel = null; this.slide = 0; this.reset(); }
   outline() { const m = new T.MeshBasicMaterial({ color: '#06191c', side: T.BackSide }), r = this.top.userData.parts.slagring, src = r.children.filter(o => ['ring', 'over'].includes(o.userData.k)); for (const o of src) { const c = new T.Mesh(o.geometry, m); c.scale.set(1.022, 1.03, 1.022); c.position.y = -.006; r.add(c); } }
   reset() { this.mend(); this.trail.L = 0; this.trail.m.visible = false; this.dead = null; this.tee = null; this.dt = 0; this.fall = null; this.boost = 0; this.lean.rotation.set(0, 0, 0); this.lean.position.set(0, 0, 0); this.lean.visible = true; this.g.rotation.set(0, 0, 0); this.top.userData.wear.value = 0; const p = this.top.userData.parts; for (const k in p) { p[k].position.set(0, 0, 0); p[k].rotation.set(0, 0, 0); p[k].scale.setScalar(1); } this.frag = null; }
   drop() { this.mend(); this.trail.drop(); this.set.remove(this.g); }
@@ -138,8 +138,49 @@ function home() { mode = 'home'; setHall(false); setRigs(me.build); top0(); $('#
 click('.back', home); click('#gCpu', rivals); click('#gShop', () => shop()); click('#gLook', () => LK.open()); click('#gBoard', board); click('#gSet', settings); click('#gFriend', () => ON.open());
 
 /* ---------- rivals ---------- */
-function rivals() { mode = 'panel'; $('#rl').innerHTML = P.RIVALS.map((r, i) => { const open = !i || me.riv[P.RIVALS[i - 1].id]?.w, v = me.riv[r.id] || { w: 0, l: 0 }; return `<button data-r="${i}" ${open ? '' : 'disabled'}><img src="img/slagring-${r.build.slagring}.webp" alt=""><span><b>${r.name}</b>${open ? esc(r.line) : `Beat ${P.RIVALS[i - 1].name} first`}<i class="ar">${arenaName(r)}</i></span><em>${v.w + v.l ? `${v.w} - ${v.l}` : open ? 'New' : 'Locked'}</em></button>`; }).join(''); show('rivals'); click('#rl button', b => start(P.RIVALS[+b.dataset.r])); }
-function start(r) { AR.use(r.id === 'live' ? 'platform' : homeOf(r)); foe = r; pts = [0, 0]; round = 1; tune = [{ ...S.NEUTRAL }, { ...S.NEUTRAL }]; prev = { ...S.NEUTRAL }; log = null; setHall(false); setRigs(me.build, r.build); versus(); }
+const profiles = {
+  mara: ['Salvage diver', 'Mara pulled Breakwater from a wreck under the reef. She lets the current do the work. Hit early or she will wait you out.'],
+  kade: ['Sky courier', 'Kade races cargo drones between the towers. His fastest delivery took nine seconds. He wants this fight over in eight.'],
+  rook: ['Ice pilot', 'Rook spent a winter drifting on a broken icebreaker. He machined Barometer from its last working gauge. Every turn counts.'],
+  vex: ['Pit engineer', 'Vex built her first ring from a turbine blade. She rebuilds Riptide after every loss. Nobody has seen the same setup twice.'],
+  warden: ['Platform chief', 'The Warden kept Platform 7 running through the blackout. Every challenger since has left a dent in Black Harbor. None has taken the helmet off.']
+};
+const face = r => `<i class="face" style="--face:${P.RIVALS.indexOf(r)*25}%" aria-hidden="true"></i>`;
+const owner = id => P.RIVALS.find(r => homeOf(r) === id);
+const unlocked = id => id === 'platform' || !!me.riv[owner(id)?.id]?.w;
+const venue = () => Object.hasOwn(ARENAS, me.arena) && unlocked(me.arena) ? me.arena : '';
+function rivals() {
+  mode = 'panel';
+  $('#venue').innerHTML = `Arena <b>${ARENAS[venue()]?.name || 'Rival home'}</b> Change &rsaquo;`;
+  $('#rl').innerHTML = P.RIVALS.map((r, i) => {
+    const open = !i || me.riv[P.RIVALS[i-1].id]?.w, v = me.riv[r.id] || {w:0,l:0};
+    return `<button data-r="${i}" ${open ? '' : 'disabled'}>${face(r)}<span><b>${r.name}</b>${open ? r.line : 'Beat ' + P.RIVALS[i-1].name + ' first'}<i class="ar">${profiles[r.id][0]} &middot; ${ARENAS[venue() || homeOf(r)].name}</i></span><em>${v.w+v.l ? v.w+' - '+v.l : open ? 'New' : 'Locked'}</em></button>`;
+  }).join('');
+  show('rivals'); click('#rl button', b => start(P.RIVALS[+b.dataset.r]));
+}
+let previewId, beforePreview, returnFromArena;
+function previewArena(id) {
+  previewId = id;
+  const site = id || homeOf(P.RIVALS.find(r => !me.riv[r.id]?.w) || P.RIVALS[0]);
+  AR.use(site);
+  $('#vName').textContent = ARENAS[site].name;
+  $('#vLine').textContent = (id ? '' : owner(site).name + ' at home. ') + ARENAS[site].line;
+  $('#vList').innerHTML = ['', ...Object.keys(ARENAS)].map(k =>
+    `<button data-id="${k}" aria-pressed="${id === k}">${ARENAS[k]?.name || 'Rival home'}<small>${!k ? 'Auto' : unlocked(k) ? 'Open' : 'Beat '+owner(k).name}</small></button>`).join('');
+  click('#vList button', b => previewArena(b.dataset.id));
+  const ok = !id || unlocked(id);
+  $('#vUse').disabled = !ok;
+  $('#vUse').textContent = ok ? (id ? 'Use ' + ARENAS[id].name : 'Follow each rival') : 'Beat ' + owner(id).name + ' to unlock';
+}
+function pickArena(done) { returnFromArena = done; beforePreview = AR.id; mode = 'venue'; show('venues'); previewArena(venue()); }
+click('#venue', () => pickArena(rivals));
+click('#vCancel', () => { AR.use(beforePreview); returnFromArena(); });
+click('#vUse', () => { me.arena = previewId; store(); returnFromArena(); });
+function start(r) { AR.use(r.id === 'live' ? r.arena || 'platform' : venue() || homeOf(r));
+  const i = P.RIVALS.indexOf(r);
+  $('#vFace').hidden = i < 0;
+  $('#vFace').style.setProperty('--face', i*25 + '%');
+  foe = r; pts = [0, 0]; round = 1; tune = [{ ...S.NEUTRAL }, { ...S.NEUTRAL }]; prev = { ...S.NEUTRAL }; log = null; setHall(false); setRigs(me.build, r.build); versus(); }
 function versus() { mode = 'vs'; vsT = 0; F = null; rigs.forEach(r => r.reset()); $('#va').textContent = me.top; $('#vb').textContent = foe.top; $('#vc').innerHTML = esc(me.name) + (title() ? `<small>${esc(title())}</small>` : ''); tint(null); $('#vd').textContent = foe.name; $('#rv').textContent = foe.name; $('#yn').textContent = me.name; show('vs'); audio.music('battle'); audio.crowd(.32); dress.board(me.name, foe.name, 0, 0); dress.cheer(1.1); audio.play('cheer', .6); audio.play('big1', .7); flash = .7; }
 
 /* ---------- scouting and tuning ---------- */
@@ -153,8 +194,11 @@ function matchCard() { const m = P.matchup(me.build, foe.build), r = muRes, cur 
     (best && best.k && best.match > cur.match + .03 ? `<p class="how">Best single change: <em>${P.TUNE.find(t => t.k === best.k).n} ${P.TUNE.find(t => t.k === best.k).o[best.v + 1].toLowerCase()}</em>, ${pct(best.win)} of rounds.${lv === 'bad' && m.counter ? ' In the workshop: ' + m.counter : ''}</p>` : lv === 'bad' && m.counter ? `<p class="how">In the workshop: ${m.counter}</p>` : ''); }
 function scoutRun() { const q = { me: me.build, foe: foe.build, prev: { ...prev }, ftune: tune[1], skill: foe.skill, bowl: AR.bowl, power: me.pwAvg ?? .8, straight: .85, pts: [...pts] }, k = JSON.stringify(q); if (k === muKey) return; muKey = k; muRes = null; matchCard();
   const done = r => { if (muKey !== k) return; muRes = r; matchCard(); tuneUI(); }; try { if (!bench) { bench = new Worker('bench.js', { type: 'module' }); bench.w = {}; bench.onmessage = e => { bench.w[e.data.id]?.(e.data.r); delete bench.w[e.data.id]; }; bench.onerror = () => { bench.bad = true; }; } if (bench.bad) throw 0; const id = ++benchId; bench.w[id] = done; bench.postMessage({ id, scout: q }); } catch { import('./bench.js').then(m => done(m.options({ ...q, n: 16 }))); } }
-function brief() { mode = 'brief'; const c = P.scout(me.build, foe.build); scoutRun(); $('#bh').textContent = round === 1 ? `Scouting ${foe.name}` : $('#bh').textContent; if (round === 1) { $('#roundScore').textContent = ''; $('#obs').textContent = ''; $('#did').replaceChildren(); }
-  $('#cmp').innerHTML = `<b>${esc(me.name)}</b><span></span><b>${foe.name}</b>` + P.STAT.map(([n]) => { const a = c.a[n], b = c.b[n]; return `<i class="l"><u style="width:${a}%" class="${a >= b ? 'o' : ''}"></u></i><span>${n}</span><i><u style="width:${b}%" class="${b > a ? 'o' : ''}"></u></i>`; }).join('');
+function brief() { mode = 'brief';
+  const profile = profiles[foe.id];
+  $('#bio').innerHTML = profile && round === 1 ? `${face(foe)}<div><b>${profile[0]} &middot; ${foe.top}</b>${profile[1]}</div>` : '';
+  const c = P.scout(me.build, foe.build); scoutRun(); $('#bh').textContent = round === 1 ? `Scouting ${foe.name}` : $('#bh').textContent; if (round === 1) { $('#roundScore').textContent = ''; $('#obs').textContent = ''; $('#did').replaceChildren(); }
+  $('#cmp').innerHTML = `<b>${esc(me.name)}</b><span></span><b>${esc(foe.name)}</b>` + P.STAT.map(([n]) => { const a = c.a[n], b = c.b[n]; return `<i class="l"><u style="width:${a}%" class="${a >= b ? 'o' : ''}"></u></i><span>${n}</span><i><u style="width:${b}%" class="${b > a ? 'o' : ''}"></u></i>`; }).join('');
   $('#prts').innerHTML = S.SLOTS.map(s => `<figure><img src="img/${s}-${foe.build[s]}.webp" alt=""><figcaption>${P.PART[s][foe.build[s]].n}</figcaption></figure>`).join(''); $('#exp').textContent = c.expect; tuneUI(); $('#bgo').textContent = round === 1 ? 'To the launch' : `Launch round ${round}`; $('#brief .p').scrollTop = 0; show('brief'); }
 click('#bgo', () => { prev = { ...tune[0] }; aimUp(); });
 
@@ -219,9 +263,11 @@ const lossWhy = { burst: 'A burst gives them 2 points. A tight clamp adds 16% bu
 const causeTxt = { spinout: ['You out-spun them.', 'You ran out of spin first.'], ringout: ['Clean knockout over the rim.', 'You were knocked over the rim.'], burst: ['Their top came apart.', 'Your top burst open.'] };
 function finish() { dress.board(me.name, foe.name, Math.min(3, pts[0] + (F.winner === 0 ? S.POINTS[F.cause] : 0)), Math.min(3, pts[1] + (F.winner === 1 ? S.POINTS[F.cause] : 0))); $('#did').innerHTML = P.report(F.tops[0]).map(([s, a, n, t]) => `<li><img src="img/${s}-${a}.webp" alt=""><span><b>${n}</b>${t}</span></li>`).join(''); const w = F.winner, p = S.POINTS[F.cause], won = w === 0; pts[w] = Math.min(3, pts[w] + p); drawPts(); const L = F.launch, h = Math.round(F.tops[0].hp * 100), obs = [causeTxt[F.cause][won ? 0 : 1], `You won ${log.hits[0]} of ${log.hits[0] + log.hits[1]} clashes.`, `Your top has ${Math.max(0, h)}% of its hold left.`]; if (!won) obs.push(lossWhy[F.cause]); obs.push(`Pull power: ${Math.round(L.power * 100)}% vs ${Math.round(F.rivalLaunch.power * 100)}%.`); if (!won && L.straight < .55) obs.push('Your pull was crooked, so you started with a wobble.'); else if (!won && L.power < .6) obs.push('A faster pull gives you more spin at the start.');
   audio.play(won ? 'win' : 'lose', .8); if (pts[w] < 3) { round++; const k = P.TUNE[Math.random() * 3 | 0].k; if (Math.random() < .3 + foe.skill * .6) tune[1] = { ...tune[1], [k]: (Math.random() * 3 | 0) - 1 }; prev = { ...tune[0] }; $('#bh').textContent = `${won ? 'Your' : foe.name + "'s"} round, +${p}`; brief(); $('#roundScore').textContent = `${me.name} ${pts[0]} – ${pts[1]} ${foe.name}`; $('#obs').textContent = obs.join(' '); return; }
-  mode = 'end'; R.end(won, obs[0]); }
+  mode = 'end'; R.end(won, obs[0]);
+  if (won && foe.id !== 'live' && me.riv[foe.id]?.w === 1 && homeOf(foe) !== 'platform')
+    $('#es').textContent += ' Arena unlocked: ' + ARENAS[homeOf(foe)].name + '.'; }
 click('#eRe', () => ON.live() ? ON.again() : start(foe)); click('#eHm', () => { ON.leave(); home(); });
-const RC = { get me() { return me; }, store, level, have, S, get foe() { return foe; }, get pts() { return pts; }, get F() { return F; }, get rigs() { return rigs; }, get show3() { return show3; }, get mode() { return mode; }, get clock() { return clock; }, hall, sparks, audio, dress, stage, setHall, show, start, shop, bars, vib, strike, tint, wore, setMode: m => { mode = m; }, restage: () => stage(draft ? { ...me.build, [sel]: draft } : me.build), refit: () => { const r = rigs[0]; if (r && r.key !== JSON.stringify(me.build)) { const n = new Rig(me.build); n.a = r.a; r.drop(); rigs[0] = n; } }, fx: o => { if (o.flash) flash = Math.max(flash, o.flash); if (o.shake) shake = Math.max(shake, o.shake); }, light: (x, y, z, i) => { hitL.position.set(x, y, z); hitI = Math.max(hitI, i); }, ring: ringAt, home, top0, demo: it => R.demo(it), lock: k => LK.open(k), rivals, netFight, get round() { return round; },
+const RC = { get me() { return me; }, store, level, have, S, get foe() { return foe; }, get pts() { return pts; }, get F() { return F; }, get rigs() { return rigs; }, get show3() { return show3; }, get mode() { return mode; }, get clock() { return clock; }, hall, sparks, audio, dress, stage, setHall, show, start, shop, bars, vib, strike, tint, wore, setMode: m => { mode = m; }, restage: () => stage(draft ? { ...me.build, [sel]: draft } : me.build), refit: () => { const r = rigs[0]; if (r && r.key !== JSON.stringify(me.build)) { const n = new Rig(me.build); n.a = r.a; r.drop(); rigs[0] = n; } }, fx: o => { if (o.flash) flash = Math.max(flash, o.flash); if (o.shake) shake = Math.max(shake, o.shake); }, light: (x, y, z, i) => { hitL.position.set(x, y, z); hitI = Math.max(hitI, i); }, ring: ringAt, home, top0, demo: it => R.demo(it), lock: k => LK.open(k), rivals, pickArena, netFight, get round() { return round; },
   startLive: (r, p, n) => { start(r); if (p) { pts = [...p]; round = n || 1; } },
   forfeit: (p, n, over, quiet) => { pts = [...p]; round = n; F = null; drawPts(); if (over) { mode = 'end'; R.end(pts[0] >= 3, `${foe.name} left the match.`); } else if (!quiet || mode === 'wait' || mode === 'aim') brief(); } };
 R.init(RC); LK.init(RC); ON.init(RC); $('.fitRow').append($('#fins')); booted = true; wore();
@@ -278,6 +324,12 @@ function frame(dt) { clock += dt; const port = cam.aspect < 1, far = port ? 1.5 
     dress.tick(clock, dt, flash, cam); rain(dt); scene.userData.arena.userData.rodM.forEach(m => m.visible = m.position.x * cp.x + m.position.z * cp.z < 0);
     if (mode === 'replay') k = 1 - Math.exp(-dt * 9); else if (mode === 'vs') { const q = vsT; wp.set(Math.sin(q * .5 - .5) * 1.8, port ? 2.6 : 1.9, (port ? 10.6 : 7.4) - q * .6); wt.set(0, port ? 1 : .45, 0); }
     else if (mode === 'cine') { if (cine) cineTick(dt, port); k = 1; }
+    else if (mode === 'venue') {
+      orbit += dt * .12;
+      const d = port ? 15 : 12;
+      wp.set(Math.sin(orbit)*d, port ? 10 : 9, Math.cos(orbit)*d);
+      wt.set(port ? 0 : 4*Math.cos(orbit), port ? -4 : 0, port ? 0 : -4*Math.sin(orbit));
+    }
     else if (mode === 'home' || mode === 'panel') { orbit += dt * .1; const d = port ? 8.8 : 6.6, s = port ? 0 : 1.9; wp.set(Math.sin(orbit) * d, 2.2, Math.cos(orbit) * d); wt.set(-Math.cos(orbit) * s, port ? -.7 : .1, Math.sin(orbit) * s); }
     else if (mode === 'aim' || mode === 'wait') { wp.set(aim.pos * 1.6 + (port ? 1 : 1.5), port ? 6.4 : 4.2, port ? 14.6 : 10); wt.set(port ? .1 : .5, port ? -1.6 : .1, port ? 1.4 : .5); }
     else if (mode === 'brief' && !F) { wp.set(port ? 1.5 : 1, 2.4, port ? 5 : 3.4); wt.set(port ? 0 : 2.3, port ? -1.75 : .9, -3.5); }
