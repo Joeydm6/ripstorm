@@ -1,6 +1,6 @@
 // Online transport: account, cloud save and the live room socket. Talks only to the Ripstorm Worker.
 // No database key ever reaches the browser: the Worker holds the Neon connection string as a secret.
-const LIVE = ''; // the deployed Worker, e.g. https://ripstorm.<account>.workers.dev. Empty keeps online off.
+const LIVE = 'https://ripstorm.foil-circle.workers.dev'; // the deployed Worker (docs/ONLINE.md). Empty keeps online off.
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 export const API = (localStorage.getItem('ripstorm-api') || (local ? 'http://localhost:8787' : LIVE)).replace(/\/$/, '');
 export const on = () => !!API;

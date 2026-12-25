@@ -34,7 +34,7 @@ Menu, first top, workshop with 24 parts and test bench, five rivals with home ar
 
 ## What does not exist yet
 
-- Online on the live site: accounts, cloud save and live rooms are built and tested locally (`docs/ONLINE.md`), but the Worker is not deployed yet. Rewards in live matches are still worked out on the phone, and the leaderboard only knows this phone.
+- Online: accounts, cloud save and live rooms run on a Cloudflare Worker with Neon (`docs/ONLINE.md`). Rewards in live matches are still worked out on the phone, and the leaderboard only knows this phone.
 - Wear and repair between matches, materials (steel, brass, titanium, polymer), melting parts down.
 - Story chapters, bowl and build-slot unlocks. Level-ups grant finishes or scrap, wins grant a case.
 - The builder character.

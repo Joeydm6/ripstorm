@@ -11,7 +11,15 @@ Accounts, cloud save and live fights. A Cloudflare Worker (`server/`) is the onl
 - **Rematch:** both tap Rematch, the room starts over.
 - **Rewards:** XP, scrap, parts and the case are still worked out on the phone. A changed client could give itself looks or parts. Moving rewards to the server is the next step for milestone 3.
 
-## What Joey sets up once
+## Where it runs
+
+Set up on 25 December 2026.
+
+- Worker: `https://ripstorm.foil-circle.workers.dev` (Joey's Cloudflare account). `/health` answers `{"ok":true,"db":"neon"}`.
+- Database: Neon project `ripstorm` (`bitter-paper-53544189`), region Frankfurt, Postgres 18, 8 invites.
+- Redeploy after a change in `server/`: `cd server && npx wrangler deploy`. The secrets stay.
+
+## Set up from scratch
 
 1. **Neon:** create a project at neon.tech (region Frankfurt). In the SQL editor run `server/schema.sql`. Then run `node tools/invites.mjs` here and paste its one line into the SQL editor. Copy the pooled connection string.
 2. **Cloudflare:** create a free account. Then in a terminal:
@@ -28,7 +36,7 @@ Accounts, cloud save and live fights. A Cloudflare Worker (`server/`) is the onl
 
 ## Reset a password
 
-Neon SQL editor: delete the player and free the code, then the friend signs up again with the same gift link. Their cloud save goes with the account, the progress on their phone stays.
+Neon SQL editor (console.neon.tech, project ripstorm): delete the player and free the code, then the friend signs up again with the same gift link. Their cloud save goes with the account, the progress on their phone stays.
 
     delete from players where lower(name) = lower('Name');
     update invites set used_at = null where code_hash not in (select invite from players where invite is not null);

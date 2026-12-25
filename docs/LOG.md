@@ -2,6 +2,11 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Online goes live, 25 December
+
+Changed: Neon project `ripstorm` in Frankfurt with the schema and the 8 invites, Worker deployed to `ripstorm.foil-circle.workers.dev` with `DATABASE_URL` and a fresh random `SESSION_KEY` as secrets (passed from the Neon CLI straight into `wrangler deploy --secrets-file`, the file deleted right after, nothing printed). `LIVE` in `public/net.js` points at it. Matches now keep their row when a player is deleted (`on delete set null`), so a password reset works.
+Result: the two-player API test passes against the live Worker with Neon (round tracks 64 to 88 KB, a three-round match in 0.3 s). The two-browser test with the local game against the live Worker played a full match: same seed on both, Defeat 0 to 3 and Victory 3 to 0, rematch, 0 errors. CORS answers only the GitHub Pages origin. Test invites and accounts were removed afterwards: 0 players, 8 unused invites. Not tried on a real phone.
+
 ## Online, 25 December
 
 Found: Joey wants online, with Neon. Neon is only a database, so live fights need code on a server; Joey chose Cloudflare Workers. GitHub Pages stays the host for the game.

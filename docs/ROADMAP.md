@@ -18,7 +18,7 @@ Neon behind a Cloudflare Worker (`server/`, see `docs/ONLINE.md`). Player name a
 
 Tables: `players`, `invites` (hash of code), `saves` (the progress object), `matches`. Local progress moves into the account on first sign in.
 
-Built and tested against the local Worker on 25 December. Waits for Joey to create the Neon project and the Cloudflare account.
+Live since 25 December: Worker on workers.dev, Neon in Frankfurt.
 
 Done when:
 - [ ] Sign up works only with an unused code, and a second phone shows the same top and parts
