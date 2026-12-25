@@ -2,6 +2,12 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Online, 25 December
+
+Found: Joey wants online, with Neon. Neon is only a database, so live fights need code on a server; Joey chose Cloudflare Workers. GitHub Pages stays the host for the game.
+Changed: `server/` is a Worker with sign up (gift code as invite, one account per code), sign in, cloud save, and a Durable Object per room. When both players have ripped, the room runs `sim.js` for the whole round and sends the track and events to both phones, which play it back. Seat 2 sees the bowl turned half a circle. Reconnect within 30 seconds, then the round goes to the other player. Rematch in one tap. Versus friends has sign up, sign in, create a room, send the link and join with a code. The browser holds no database key; CLAUDE.md now says so instead of the old Supabase rule.
+Result: `npm test` in `server/` passes against the local Worker: two sign ups, used invite and wrong password refused, forged token refused, cloud save round trip, a full match where both sockets get byte-identical rounds (60 to 90 KB each), rematch, a third player refused, drop out and back. A browser test with two phones (portrait and landscape) played a full match: same seed on both, Defeat on one and Victory on the other with the same score, then rematch. Not deployed: Neon and Cloudflare accounts are Joey's to create. Rewards in live matches are still computed on the phone.
+
 ## Joey's feedback, 25 December
 
 Found: loading on iPhone felt slow, "Tap to start" felt like a wall, the rip was still vague, every match against Mara was lost without knowing why, the crowd looked bad, burst parts clipped through the bowl and each other, and there were too few rewards to give one after every win.

@@ -1,0 +1,100 @@
+// Ripstorm online: accounts, cloud save and live rooms on Cloudflare Workers, with Neon as the database.
+// The browser never holds a database key. Only this Worker talks to Neon, with DATABASE_URL as a secret.
+// A room is a Durable Object. When both players have ripped, it runs sim.js for the whole round and sends the result to both phones.
+import { createFight, step, DT, NEUTRAL, POINTS } from '../../public/sim.js';
+import { neon } from '@neondatabase/serverless';
+import { DurableObject } from 'cloudflare:workers';
+
+const enc = new TextEncoder(), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const b64u = s => btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), unb64u = s => atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+const sha = async s => hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+const NAME = /^[A-Za-z0-9 _.-]{2,16}$/, ITER = 20000; // PBKDF2 rounds: the free plan gives a request about 10 ms of CPU
+
+async function hashPass(pass, salt) { const k = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']); return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: ITER }, k, 256)); }
+async function hmac(env, s) { const k = await crypto.subtle.importKey('raw', enc.encode(env.SESSION_KEY || 'dev-only-key'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return b64u(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(s))))); }
+async function token(env, p) { const body = b64u(JSON.stringify({ id: p.id, name: p.name, exp: Date.now() + 180 * 864e5 })); return body + '.' + await hmac(env, body); }
+async function who(env, t) { if (!t) return null; const [body, sig] = String(t).split('.'); if (!body || sig !== await hmac(env, body)) return null; try { const u = JSON.parse(unb64u(body)); return u.exp > Date.now() ? u : null; } catch { return null; } }
+
+/* ---------- the store: Neon when DATABASE_URL is set, a Durable Object for local tests ---------- */
+function neonStore(env) { const sql = neon(env.DATABASE_URL); return {
+  player: async name => (await sql`select id, name, pass, salt from players where lower(name) = lower(${name})`)[0] || null,
+  // the gift code is the invite: one account per code, inside one statement so two phones cannot both use it
+  signup: async (code, name, pass, salt) => (await sql`with inv as (update invites set used_at = now() where code_hash = ${code} and used_at is null returning code_hash) insert into players (name, pass, salt, invite) select ${name}, ${pass}, ${salt}, code_hash from inv returning id, name`)[0] || null,
+  getSave: async id => (await sql`select data, updated from saves where player = ${id}`)[0] || null,
+  putSave: async (id, data) => { await sql`insert into saves (player, data, updated) values (${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict (player) do update set data = excluded.data, updated = now()`; },
+  match: async m => { await sql`insert into matches (room, a, b, winner, rounds) values (${m.room}, ${m.a}, ${m.b}, ${m.winner}, ${JSON.stringify(m.rounds)}::jsonb)`; } }; }
+export class Store extends DurableObject { // local only: the same calls on Durable Object storage
+  async player(name) { return (await this.ctx.storage.get('p:' + name.toLowerCase())) || null; }
+  async signup(code, name, pass, salt) { const inv = await this.ctx.storage.get('inv:' + code); if (inv === undefined || inv) return null; if (await this.player(name)) return null; const p = { id: crypto.randomUUID(), name, pass, salt }; await this.ctx.storage.put({ ['p:' + name.toLowerCase()]: p, ['inv:' + code]: p.id }); return { id: p.id, name }; }
+  async getSave(id) { return (await this.ctx.storage.get('s:' + id)) || null; }
+  async putSave(id, data) { await this.ctx.storage.put('s:' + id, { data, updated: new Date().toISOString() }); }
+  async match(m) { await this.ctx.storage.put('m:' + Date.now(), m); }
+  async invite(code) { if ((await this.ctx.storage.get('inv:' + code)) === undefined) await this.ctx.storage.put('inv:' + code, null); } }
+const store = env => env.DATABASE_URL ? neonStore(env) : env.STORE.get(env.STORE.idFromName('dev'));
+
+/* ---------- http ---------- */
+const cors = (env, req) => { const o = req.headers.get('Origin') || '', ok = (env.ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean).includes(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o); return { 'Access-Control-Allow-Origin': ok ? o : 'null', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS', Vary: 'Origin' }; };
+const json = (h, body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...h, 'Content-Type': 'application/json' } });
+
+export default { async fetch(req, env) {
+  const url = new URL(req.url), h = cors(env, req), path = url.pathname;
+  if (req.method === 'OPTIONS') return new Response(null, { headers: h });
+  try {
+    if (path === '/health') return json(h, { ok: true, db: env.DATABASE_URL ? 'neon' : 'dev' });
+    if (path === '/signup' && req.method === 'POST') { const { code, name, pass } = await req.json(); if (!NAME.test(name || '') || String(pass || '').length < 6 || !/^[a-z0-9]{8,24}$/.test(code || '')) return json(h, { error: 'Name 2 to 16 letters or digits, password at least 6.' }, 400);
+      const salt = hex(crypto.getRandomValues(new Uint8Array(16))), id16 = (await sha(code)).slice(0, 16), db = store(env);
+      if (await db.player(name)) return json(h, { error: 'That name is taken.' }, 409);
+      const p = await db.signup(id16, name, await hashPass(pass, salt), salt); if (!p) return json(h, { error: 'This gift code is unknown or already has an account.' }, 403);
+      return json(h, { token: await token(env, p), name: p.name }); }
+    if (path === '/signin' && req.method === 'POST') { const { name, pass } = await req.json(), p = await store(env).player(String(name || '')); if (!p || await hashPass(String(pass || ''), p.salt) !== p.pass) return json(h, { error: 'Wrong name or password.' }, 401); return json(h, { token: await token(env, p), name: p.name }); }
+    if (path === '/save') { const u = await who(env, (req.headers.get('Authorization') || '').replace('Bearer ', '')); if (!u) return json(h, { error: 'Sign in again.' }, 401); const db = store(env);
+      if (req.method === 'GET') return json(h, (await db.getSave(u.id)) || { data: null });
+      if (req.method === 'PUT') { const t = await req.text(); if (t.length > 200000) return json(h, { error: 'Save too big.' }, 413); await db.putSave(u.id, JSON.parse(t).data); return json(h, { ok: true }); } }
+    const m = /^\/room\/([A-Z0-9]{5})$/.exec(path);
+    if (m) { if (req.headers.get('Upgrade') !== 'websocket') return json(h, { error: 'WebSocket only.' }, 426); const u = await who(env, url.searchParams.get('t')); if (!u) return json(h, { error: 'Sign in again.' }, 401);
+      const r = new Request(req); r.headers.set('X-Player', JSON.stringify({ id: u.id, name: u.name })); return env.ROOM.get(env.ROOM.idFromName(m[1])).fetch(r); }
+    if (path === '/dev/invite' && !env.DATABASE_URL && req.method === 'POST') { const { code } = await req.json(); await env.STORE.get(env.STORE.idFromName('dev')).invite((await sha(code)).slice(0, 16)); return json(h, { ok: true }); }
+    return json(h, { error: 'Not found.' }, 404);
+  } catch (e) { return json(h, { error: 'Server error.' }, 500); } } };
+
+/* ---------- a live room ---------- */
+// The round is computed here in full the moment both launches are in. Phones play back the track and the events, so both see the same fight.
+const DYN = ['x', 'z', 'vx', 'vz', 'y', 'vy', 'spin', 'wob', 'hp', 'dash', 'charge', 'charge2', 'shield', 'pulses'], FLAG = ['alive', 'used'], EVERY = 4; // a frame every 4 steps: 30 per second
+const r4 = v => Math.round(v * 1e3) / 1e3, cl = (x, a, b) => Math.min(b, Math.max(a, x));
+const okBuild = b => b && typeof b === 'object' && ['kern', 'slagring', 'frame', 'schijf', 'hoogtestuk', 'punt'].every(s => ['aanval', 'verdediging', 'uithouding', 'balans'].includes(b[s]));
+const okTune = t => ({ weight: cl(Math.round(+t?.weight || 0), -1, 1), clamp: cl(Math.round(+t?.clamp || 0), -1, 1), tip: cl(Math.round(+t?.tip || 0), -1, 1) });
+const okLaunch = l => ({ power: cl(+l?.power || 0, .05, 1), straight: cl(+l?.straight || 0, 0, 1), pos: cl(+l?.pos || 0, -1, 1), tilt: cl(+l?.tilt || 0, 0, 1) });
+export function runRound(entries, seed, bowl = 'platform') {
+  const F = createFight(entries, seed, bowl), track = []; let n = 0;
+  const rec = () => track.push(F.tops.flatMap(s => [...DYN.map(k => r4(s[k])), ...FLAG.map(k => s[k] ? 1 : 0)]));
+  rec(); while (!F.over && n < 120 * 120) { step(F); if (++n % EVERY === 0) rec(); } rec();
+  const end = F.tops.map(s => { const o = {}; for (const k in s) if (k !== 's' && k !== 'b') o[k] = typeof s[k] === 'number' ? r4(s[k]) : s[k]; return o; });
+  return { seed, bowl, dt: DT * EVERY, track, events: F.events.map(e => { const o = {}; for (const k in e) o[k] = typeof e[k] === 'number' ? r4(e[k]) : e[k]; return o; }), end, dur: r4(F.t), winner: F.winner, cause: F.cause, DYN, FLAG };
+}
+export class Room extends DurableObject {
+  constructor(ctx, env) { super(ctx, env); this.env = env; this.s = null; ctx.blockConcurrencyWhile(async () => { this.s = (await ctx.storage.get('s')) || { seats: [null, null], pts: [0, 0], round: 1, rips: [null, null], rounds: [], again: [false, false], over: false, gone: [0, 0] }; }); }
+  save() { return this.ctx.storage.put('s', this.s); }
+  sockets(i) { return this.ctx.getWebSockets(String(i)); }
+  send(i, m) { const t = JSON.stringify(m); for (const w of this.sockets(i)) try { w.send(t); } catch { } }
+  all(m) { this.send(0, m); this.send(1, m); }
+  view(i) { const s = this.s; return { t: 'room', you: i, seats: s.seats.map(p => p && { name: p.name, top: p.top, build: p.build, title: p.title, on: this.sockets(s.seats.indexOf(p)).length > 0 }), pts: s.pts, round: s.round, ripped: s.rips.map(Boolean), over: s.over }; }
+  async fetch(req) { const p = JSON.parse(req.headers.get('X-Player')), s = this.s; let i = s.seats.findIndex(x => x?.id === p.id);
+    if (i < 0) { i = s.seats.findIndex(x => !x); if (i < 0) return new Response('Room is full', { status: 409 }); s.seats[i] = { id: p.id, name: p.name }; await this.save(); }
+    const [a, b] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(b, [String(i)]); const back = !!s.gone[i]; s.gone[i] = 0; await this.save(); if (back) this.send(1 - i, { t: 'back', i });
+    return new Response(null, { status: 101, webSocket: a }); }
+  async webSocketMessage(ws, raw) { const i = +this.ctx.getTags(ws)[0], s = this.s; let m; try { m = JSON.parse(raw); } catch { return; }
+    if (m.t === 'hello') { if (!okBuild(m.build)) return ws.send(JSON.stringify({ t: 'error', error: 'Bad build.' })); const lk = m.look || {}, str = (v, n) => typeof v === 'string' ? v.slice(0, n) : undefined;
+      Object.assign(s.seats[i], { build: m.build, top: str(m.top, 16) || 'Top', title: str(m.title, 24) || '', look: { fin: str(lk.fin, 40), aura: str(lk.aura, 32), trail: str(lk.trail, 32) } }); await this.save(); this.all({ t: 'seats', seats: s.seats.map(x => x && { name: x.name, top: x.top, build: x.build, title: x.title, look: x.look }) }); ws.send(JSON.stringify(this.view(i))); return; }
+    if (m.t === 'ping') return ws.send('{"t":"pong"}');
+    if (m.t === 'rip') { if (s.over || m.round !== s.round || s.rips[i] || !s.seats[0]?.build || !s.seats[1]?.build) return; s.rips[i] = { launch: okLaunch(m.launch), tune: okTune(m.tune) }; await this.save(); this.send(1 - i, { t: 'ripped', i }); if (s.rips[0] && s.rips[1]) await this.fight(); return; }
+    if (m.t === 'again') { if (!s.over) return; s.again[i] = true; await this.save(); this.send(1 - i, { t: 'again', i }); if (s.again[0] && s.again[1]) { Object.assign(s, { pts: [0, 0], round: 1, rips: [null, null], rounds: [], again: [false, false], over: false }); await this.save(); this.all({ t: 'rematch' }); } } }
+  async fight() { const s = this.s, seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0, entries = [0, 1].map(k => ({ type: s.seats[k].build, tune: s.rips[k].tune, launch: s.rips[k].launch }));
+    const r = runRound(entries, seed), w = r.winner, p = POINTS[r.cause] || 1; if (w === 0 || w === 1) s.pts[w] = Math.min(3, s.pts[w] + p);
+    s.rounds.push({ seed, entries, winner: w, cause: r.cause }); const round = s.round; s.round++; s.rips = [null, null]; s.over = s.pts[0] >= 3 || s.pts[1] >= 3;
+    await this.save(); this.all({ t: 'fight', round, entries, pts: s.pts, over: s.over, ...r });
+    if (s.over) { try { await store(this.env).match({ room: this.ctx.id.toString().slice(0, 16), a: s.seats[0].id, b: s.seats[1].id, winner: s.seats[s.pts[0] >= 3 ? 0 : 1].id, rounds: s.rounds }); } catch { } } }
+  // a player who drops out has 30 seconds to come back, then loses the round they are in
+  async webSocketClose(ws) { const i = +this.ctx.getTags(ws)[0]; if (this.sockets(i).some(w => w !== ws && w.readyState === 1)) return; this.s.gone[i] = Date.now(); await this.save(); this.send(1 - i, { t: 'left', i, wait: 30 }); await this.ctx.storage.setAlarm(Date.now() + 30000); }
+  async webSocketError(ws) { return this.webSocketClose(ws); }
+  async alarm() { const s = this.s; for (const i of [0, 1]) if (s.gone[i] && Date.now() - s.gone[i] >= 29000 && !s.over && this.sockets(i).length === 0) { const w = 1 - i; s.pts[w] = Math.min(3, s.pts[w] + 1); s.rounds.push({ forfeit: i }); s.round++; s.rips = [null, null]; s.over = s.pts[w] >= 3; s.gone[i] = Date.now(); await this.save(); this.send(w, { t: 'forfeit', i, pts: s.pts, round: s.round, over: s.over }); if (!s.over) await this.ctx.storage.setAlarm(Date.now() + 30000); } }
+}

@@ -22,6 +22,8 @@ Joey judges on feel. He rejected: a demo with only a fight, hit words that fill 
     npm run costs        # refit part costs after changing a part effect (writes sim.js)
     npm run tour         # every screen, portrait and landscape, images in out/
     npm run perf         # draw calls, triangles and shader compiles per screen
+    cd server && npm run dev   # local Worker for accounts and live rooms on :8787
+    cd server && npm test      # two players against the local Worker
 
 `tools/audio.py` and `tools/crowd.py` render all sound, and need ffmpeg. `tools/trailer.py <scene>` and `tools/trailer_mix.py` film the trailer.
 
@@ -35,5 +37,6 @@ Joey judges on feel. He rejected: a demo with only a fight, hit words that fill 
 - Budget in a fight: 650k triangles, 230 draw calls. Targets are the Samsung S23 and iPhones.
 - iPhone Safari has no orientation lock, no vibration and no autoplay. Everything must work without them.
 - `private/` holds friends' names and gift codes. It is ignored by git. Never copy its contents into the code, a commit, an issue or a log.
-- Keys in the browser: only the Supabase publishable key. Every table has row level security.
+- Keys in the browser: none. Only the Worker in `server/` talks to Neon; `DATABASE_URL` and `SESSION_KEY` are Wrangler secrets. See `docs/ONLINE.md`.
+- A live round is computed by the Worker with `sim.js`; phones only play back its track.
 - Family names in code are Dutch for historical reasons: aanval, verdediging, uithouding, balans. Slots: kern, slagring, frame, schijf, hoogtestuk, punt.

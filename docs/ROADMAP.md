@@ -14,9 +14,11 @@ Done when:
 
 ## 2. Accounts and cloud save
 
-Supabase. Player name and password, no e-mail: the built-in mailer only reaches the project team. The gift code doubles as invite code, so nobody else can sign up.
+Neon behind a Cloudflare Worker (`server/`, see `docs/ONLINE.md`). Player name and password, no e-mail. The gift code doubles as invite code, so nobody else can sign up.
 
-Tables: `profiles` (name, build, owned, scrap, xp, stats), `invites` (hash of code, used_by), `matches`. Move local progress into the account on first sign in.
+Tables: `players`, `invites` (hash of code), `saves` (the progress object), `matches`. Local progress moves into the account on first sign in.
+
+Built and tested against the local Worker on 25 December. Waits for Joey to create the Neon project and the Cloudflare account.
 
 Done when:
 - [ ] Sign up works only with an unused code, and a second phone shows the same top and parts
@@ -26,7 +28,7 @@ Done when:
 
 ## 3. Live fights
 
-Room through a link. Both players lock in a launch without seeing the other's. A Supabase Edge Function runs `sim.js`, stores seed, launches and result, and sends positions at 20 per second plus all events. Phones only play that back. Rewards are written by the server.
+Room through a link. Both players lock in a launch without seeing the other's. A Durable Object runs `sim.js`, stores seed, launches and result, and sends the track at 30 frames per second plus all events. Phones only play that back. Rewards are written by the server (not yet: still on the phone).
 
 First 1 v 1, then 2 v 2: `createFight` already takes more tops and a `team` field.
 

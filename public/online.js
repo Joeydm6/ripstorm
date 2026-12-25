@@ -1,0 +1,84 @@
+// Versus friends: sign in with the gift code, cloud save, and live rooms through a link.
+// The server runs every round; this file only shows screens and passes the result to game.js to play back.
+import * as N from './net.js';
+import * as L from './looks.js';
+const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+const FIN = /^#[0-9a-f]{6}(\|#[0-9a-f]{6}(\|[0-9.]{1,4})?)?$/i;
+let c = null, R = null, signup = true, busy = false, err = '', wantRoom = null; // R: the room you are in
+
+export function init(ctx) { c = ctx;
+  const m = /^#room-([A-Z0-9]{5})$/i.exec(location.hash); if (m) wantRoom = m[1].toUpperCase();
+  const t = document.createElement('div'); t.id = 'ntoast'; document.body.append(t);
+  const w = document.createElement('div'); w.id = 'nwait'; w.innerHTML = '<i></i><b></b><span></span>'; document.body.append(w);
+  if (N.on() && N.who()) sync(false); }
+export const live = () => !!(R && R.playing);
+export const foe = () => R?.foe || null;
+// home calls this: a room link opens the room once the menu is there
+export function homeHook() { if (wantRoom) { const id = wantRoom; wantRoom = null; history.replaceState(null, '', location.pathname); open(id); } }
+export function open(id) { c.setMode('panel'); c.show('friends'); err = ''; if (id && N.on() && N.who()) join(id); else { if (id) wantRoom = id; draw(); } }
+
+/* ---------- screens ---------- */
+function draw() { const el = $('#fren'), me = c.me, who = N.who(), code = localStorage.getItem('ripstorm-code');
+  if (!N.on()) { el.innerHTML = `<p>Live battles are not switched on yet. Your build, parts and looks are saved on this phone.</p><button class="go" id="fRiv">Fight a rival</button>`; $('#fRiv').onclick = () => c.rivals(); return; }
+  if (!who) { el.innerHTML = `<div class="seg"><button data-m="1" aria-pressed="${signup}">New account</button><button data-m="0" aria-pressed="${!signup}">Sign in</button></div>
+    <p class="dim">${signup ? (code ? 'Your gift link is your invite. Pick a name and a password.' : 'Your invite is the code at the end of your gift link, after #gift-.') : 'Sign in to play friends and keep your progress on every phone.'}</p>
+    <form id="fform" autocomplete="on"><label>Name<input name="name" maxlength="16" autocomplete="username" required value="${esc(signup ? me.name : '')}"></label><label>Password<input name="pass" type="password" minlength="6" autocomplete="${signup ? 'new-password' : 'current-password'}" required></label>${signup && !code ? '<label>Gift code<input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>' : ''}
+    <p class="err">${esc(err)}</p><button class="go" ${busy ? 'disabled' : ''}>${busy ? 'One moment' : signup ? 'Create account' : 'Sign in'}</button></form>`;
+    el.querySelectorAll('.seg button').forEach(b => b.onclick = () => { signup = b.dataset.m === '1'; err = ''; draw(); });
+    $('#fform').onsubmit = async e => { e.preventDefault(); if (busy) return; const f = new FormData(e.target), name = String(f.get('name')).trim(), pass = String(f.get('pass')), gc = String(f.get('code') || code || '').trim().toLowerCase().replace(/^.*#gift-/, '');
+      busy = true; err = ''; draw(); try { if (signup) await N.signUp(gc, name, pass); else await N.signIn(name, pass); if (signup) { me.name = N.who().name; c.store(); } await sync(true); } catch (x) { err = x.message; } busy = false; if (N.who() && wantRoom) { const id = wantRoom; wantRoom = null; join(id); } else draw(); };
+    return; }
+  if (!R) { el.innerHTML = `<p class="who2">Signed in as <b>${esc(who.name)}</b> <button class="lnk" id="fOut">Sign out</button></p>
+    <button class="go" id="fNew">Create a room</button><p class="dim">You get a link to send. Your friend opens it, and the fight starts when you are both in.</p>
+    <form id="fJoin" class="join"><input name="id" maxlength="5" placeholder="Room code" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Room code"><button class="alt">Join</button></form><p class="err">${esc(err)}</p>`;
+    $('#fOut').onclick = () => { N.signOut(); draw(); }; $('#fNew').onclick = () => join(N.code(), true);
+    $('#fJoin').onsubmit = e => { e.preventDefault(); const id = String(new FormData(e.target).get('id')).toUpperCase().replace(/[^A-Z0-9]/g, ''); if (id.length === 5) join(id); };
+    return; }
+  const s = R.seats, mine = s[R.seat], his = s[1 - R.seat], url = `${location.origin}${location.pathname}#room-${R.id}`;
+  el.innerHTML = `<div class="rm"><small>Room</small><b>${R.id}</b><button class="go" id="fShare">Send the link</button></div>
+    <ul class="seats"><li class="on"><b>${esc(mine?.name || N.who().name)}</b><span>${esc(mine?.top || c.me.top)}</span></li><li class="${his ? 'on' : 'wt'}"><b>${his ? esc(his.name) : 'Waiting for a friend'}</b><span>${his ? esc(his.top || '') : R.state}</span></li></ul>
+    <p class="err">${esc(err)}</p><button class="alt" id="fLeave">Leave room</button>`;
+  $('#fShare').onclick = async () => { const d = { title: 'Ripstorm', text: `Fight me in Ripstorm. Room ${R.id}.`, url }; try { if (navigator.share) await navigator.share(d); else { await navigator.clipboard.writeText(url); toast('Link copied'); } } catch { } };
+  $('#fLeave').onclick = () => { leave(); draw(); }; }
+
+/* ---------- cloud save ---------- */
+// the side with more XP wins; a phone that is behind takes the cloud progress over in place
+async function sync(loud) { try { const j = await N.pull(), me = c.me, cloud = j.data;
+    if (cloud && (cloud.xp || 0) > (me.xp || 0)) { for (const k of Object.keys(me)) delete me[k]; Object.assign(me, cloud); c.store(true); c.wore(); if (loud) toast('Progress loaded from your account'); if (['home', 'panel'].includes(c.mode) && !R) c.home(); }
+    else N.push(me, true); } catch (x) { if (loud) err = x.message; } }
+export const saved = me => N.push(me);
+
+/* ---------- the room ---------- */
+function join(id, host) { leave(); err = ''; R = { id, seat: -1, seats: [null, null], playing: false, state: host ? 'Send the link to start' : 'Connecting', mine: null, again: false };
+  history.replaceState(null, '', location.pathname); draw();
+  const look = () => { const b = c.me.build; return { fin: b.fin, aura: b.aura, trail: b.trail }; };
+  R.sock = N.room(id, () => ({ build: slots(c.me.build), top: c.me.top, title: L.get(L.state(c.me).on.title)?.n || '', look: look() }), msg); }
+const slots = b => Object.fromEntries(['kern', 'slagring', 'frame', 'schijf', 'hoogtestuk', 'punt'].map(s => [s, b[s]]));
+export function leave() { if (!R) return; R.sock?.close(); R = null; wait(null); }
+function foeOf(p) { const lk = p.look || {}, b = { ...p.build }; if (typeof lk.fin === 'string' && FIN.test(lk.fin)) b.fin = lk.fin; if (L.get(lk.aura)?.k === 'aura') b.aura = lk.aura; if (L.get(lk.trail)?.k === 'trail') b.trail = lk.trail;
+  return { id: 'live', name: p.name, top: p.top || 'Top', build: b, skill: .6, line: 'Your friend, live.', title: p.title || '' }; }
+function msg(m) { if (!R) return; const other = () => R.seats[1 - R.seat];
+  if (m.t === 'open') { err = ''; if (R.playing) toast('Connected'); }
+  else if (m.t === 'room') { R.seat = m.you; R.seats = m.seats.map((p, i) => p && { ...R.seats[i], ...p }); R.resume = m;
+    if (R.playing && m.round !== c.round) { R.mine = null; wait(null); c.forfeit(R.seat ? [m.pts[1], m.pts[0]] : m.pts, m.round, m.over, true); } maybeStart(); if (!R.playing) draw(); }
+  else if (m.t === 'seats') { R.seats = m.seats; maybeStart(); if (!R.playing) draw(); }
+  else if (m.t === 'ripped') { if (m.i !== R.seat) { R.theirs = true; if (R.mine) wait(`Waiting for ${other().name}`); else toast(`${other().name} has ripped`); } }
+  else if (m.t === 'fight') { const l = R.mine; R.mine = null; R.theirs = false; wait(null); if (!l) return; m.seat = R.seat; c.netFight(m, l); }
+  else if (m.t === 'left') { if (m.i !== R.seat) toast(`${other()?.name || 'Your friend'} lost connection. 30 seconds to come back.`, 4000); }
+  else if (m.t === 'back') { if (m.i !== R.seat) toast(`${other()?.name} is back`); }
+  else if (m.t === 'forfeit') { R.mine = null; wait(null); const p = R.seat ? [m.pts[1], m.pts[0]] : m.pts; toast(`${other()?.name} did not come back. Round to you.`, 3500); c.forfeit(p, m.round, m.over); }
+  else if (m.t === 'again') { if (m.i !== R.seat) toast(`${other()?.name} wants a rematch`, 3000); }
+  else if (m.t === 'rematch') { R.again = false; wait(null); c.startLive(R.foe); }
+  else if (m.t === 'retry') { if (R.playing) toast('Reconnecting', 1500); else { R.state = 'Reconnecting'; draw(); } }
+  else if (m.t === 'lost') { err = m.never ? 'That room is full or does not exist.' : 'Connection lost.'; const was = R.playing; leave(); if (was) { toast(err, 4000); c.home(); } else draw(); }
+  else if (m.t === 'error') err = m.error; }
+function maybeStart() { const s = R.seats; if (R.playing || R.seat < 0 || !s[0]?.build || !s[1]?.build) return; R.playing = true; R.foe = foeOf(s[1 - R.seat]);
+  const r = R.resume, pts = r && r.pts ? (R.seat ? [r.pts[1], r.pts[0]] : r.pts) : [0, 0]; c.startLive(R.foe, pts, r?.round || 1); }
+
+// the game calls this instead of starting a local fight
+export function rip(l, round, tune) { if (!R) return; R.mine = l; R.sock.send({ t: 'rip', round, launch: { power: l.power, straight: l.straight, pos: R.seat ? -l.pos : l.pos, tilt: l.tilt }, tune }); wait(R.theirs ? 'Here it comes' : `Waiting for ${R.seats[1 - R.seat]?.name || 'your friend'}`, R.theirs ? '' : 'They rip, then you both watch'); }
+export function again() { if (!R) return; R.again = true; R.sock.send({ t: 'again' }); toast(`Asked ${R.foe?.name} for a rematch`, 2500); }
+
+/* ---------- small overlays ---------- */
+let tT = 0; function toast(s, ms = 2200) { const t = $('#ntoast'); t.textContent = s; t.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => t.classList.remove('on'), ms); }
+function wait(s, sub = '') { const w = $('#nwait'); if (!s) return w.classList.remove('on'); w.querySelector('b').textContent = s; w.querySelector('span').textContent = sub; w.classList.add('on'); }

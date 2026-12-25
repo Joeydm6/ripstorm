@@ -1,0 +1,23 @@
+name = "ripstorm"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+# The game's own origins. Local http://localhost is always allowed.
+[vars]
+ORIGINS = "https://joeydm6.github.io"
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[durable_objects.bindings]]
+name = "STORE"
+class_name = "Store"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room", "Store"]
+
+# Secrets, set once with `npx wrangler secret put <NAME>`:
+#   DATABASE_URL  the Neon connection string (pooled)
+#   SESSION_KEY   a long random string that signs sign-in tokens

@@ -62,8 +62,8 @@ export function end(won, why) {
   else { me.l++; v.l++; me.streak = 0; }
   const look = won ? L.roll(me) : null; me.xp += gain; me.scrap += scrap; const lv1 = c.level(); let fin = null, bonus = 0;
   if (lv1 > lv0) { fin = FIN.find(f => f.lv === lv1) || null; if (fin) { fin = { ...fin, on: !me.build.fin || FIN.some(f => f.c === me.build.fin) }; if (fin.on) me.build = { ...me.build, fin: fin.c }; } else { bonus = LVSCRAP; me.scrap += bonus; } }
-  const open = k => !k || !!me.riv[P.RIVALS[k - 1].id]?.w, unl = won && v.w === 1 && P.RIVALS[i + 1] ? P.RIVALS[i + 1] : null;
-  const next = won ? unl || P.RIVALS.find((r, k) => r !== foe && open(k) && !me.riv[r.id]?.w) || null : null, st1 = standing(me); c.store();
+  const open = k => !k || !!me.riv[P.RIVALS[k - 1].id]?.w, live = foe.id === 'live', unl = !live && won && v.w === 1 && P.RIVALS[i + 1] ? P.RIVALS[i + 1] : null;
+  const next = won && !live ? unl || P.RIVALS.find((r, k) => r !== foe && open(k) && !me.riv[r.id]?.w) || null : null, st1 = standing(me); c.store();
   E = { won, part, look, scrap, gain, xp0, lv0, lv1, fin, bonus, unl, next, st0, st1, t: 0, ht: 0, phase: 'beat', crate: !!(look || part || lv1 > lv0), a0: null, xpGo: 0 };
   E.beat = (won ? 2.3 : 1.5) + (lv1 > lv0 ? .5 : 0);
   const e = $('#end'); e.className = 'scr beat' + (won ? ' won' : ''); $('#et').textContent = won ? 'Victory' : 'Defeat'; $('#et').className = won ? 'won' : '';

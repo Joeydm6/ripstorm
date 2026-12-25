@@ -1,0 +1,46 @@
+# Online
+
+Accounts, cloud save and live fights. A Cloudflare Worker (`server/`) is the only thing that talks to the Neon database. The browser never holds a database key.
+
+## How it works
+
+- **Account:** name and password, no e-mail. The gift code is the invite: the Worker hashes it the same way the gift link does (first 16 hex of SHA-256) and finds it in `invites`. One account per code. Passwords are PBKDF2-SHA256 with a salt per player. Sign-in returns a token signed with `SESSION_KEY`, valid 180 days.
+- **Cloud save:** the whole progress object in `saves`. On sign in the side with more XP wins; after that every save on the phone is pushed a few seconds later.
+- **Room:** a five-letter code and a link (`#room-ABCDE`). A Durable Object per room holds two seats, the score and the round. When both players have ripped, it runs `public/sim.js` for the whole round, keeps the seed and both launches, and sends the track (30 frames per second, about 60 to 90 KB) and all events to both phones. The phones only play it back, so both see the same fight. Seat 2 sees the bowl turned half a circle, so each player rips from the near side.
+- **Dropping out:** the phone reconnects on its own for 30 seconds. After 30 seconds the other player gets the round.
+- **Rematch:** both tap Rematch, the room starts over.
+- **Rewards:** XP, scrap, parts and the case are still worked out on the phone. A changed client could give itself looks or parts. Moving rewards to the server is the next step for milestone 3.
+
+## What Joey sets up once
+
+1. **Neon:** create a project at neon.tech (region Frankfurt). In the SQL editor run `server/schema.sql`. Then run `node tools/invites.mjs` here and paste its one line into the SQL editor. Copy the pooled connection string.
+2. **Cloudflare:** create a free account. Then in a terminal:
+
+        cd server
+        npm install
+        npx wrangler login
+        npx wrangler secret put DATABASE_URL      (paste the Neon string)
+        npx wrangler secret put SESSION_KEY       (paste any long random text)
+        npx wrangler deploy
+
+   Deploy prints the Worker address, like `https://ripstorm.<name>.workers.dev`.
+3. Put that address in `LIVE` at the top of `public/net.js`, commit and push. Until then the live site shows "Live battles are not switched on yet" and everything else works as before.
+
+## Reset a password
+
+Neon SQL editor: delete the player and free the code, then the friend signs up again with the same gift link. Their cloud save goes with the account, the progress on their phone stays.
+
+    delete from players where lower(name) = lower('Name');
+    update invites set used_at = null where code_hash not in (select invite from players where invite is not null);
+
+## Test locally
+
+    cd server && npm run dev        # Worker on http://localhost:8787, a Durable Object stands in for Neon
+    cd server && npm test           # two players: sign up, save, a full match, rematch, a third player refused, drop out and back
+
+The game on `http://localhost:8080` talks to the local Worker on its own. Test invites come from `POST /dev/invite`, which only exists without `DATABASE_URL`.
+
+## Limits
+
+- Workers free plan: 100,000 requests a day and about 10 ms of CPU per request. A round takes about 4 ms of CPU. PBKDF2 runs 20,000 rounds to stay inside the limit.
+- Neon free plan: 0.5 GB, more than enough for saves of a few KB.

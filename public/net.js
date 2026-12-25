@@ -1,0 +1,33 @@
+// Online transport: account, cloud save and the live room socket. Talks only to the Ripstorm Worker.
+// No database key ever reaches the browser: the Worker holds the Neon connection string as a secret.
+const LIVE = ''; // the deployed Worker, e.g. https://ripstorm.<account>.workers.dev. Empty keeps online off.
+const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+export const API = (localStorage.getItem('ripstorm-api') || (local ? 'http://localhost:8787' : LIVE)).replace(/\/$/, '');
+export const on = () => !!API;
+let acct = null; try { acct = JSON.parse(localStorage.getItem('ripstorm-acct') || 'null'); } catch { }
+export const who = () => acct;
+const keep = a => { acct = a; a ? localStorage.setItem('ripstorm-acct', JSON.stringify(a)) : localStorage.removeItem('ripstorm-acct'); };
+
+async function call(path, body, method = body ? 'POST' : 'GET') {
+  const r = await fetch(API + path, { method, headers: { 'Content-Type': 'application/json', ...(acct ? { Authorization: 'Bearer ' + acct.token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({})); if (r.status === 401 && acct && path === '/save') keep(null); if (!r.ok) throw new Error(j.error || 'No connection.'); return j; }
+export async function signUp(code, name, pass) { const j = await call('/signup', { code, name, pass }); keep({ token: j.token, name: j.name }); return j; }
+export async function signIn(name, pass) { const j = await call('/signin', { name, pass }); keep({ token: j.token, name: j.name }); return j; }
+export const signOut = () => keep(null);
+
+// cloud save: the whole progress object. The side with more XP wins on sign in; after that every local save is pushed a few seconds later.
+export const pull = () => call('/save');
+let saveT = 0, last = null;
+export function push(me, now) { if (!acct || !API) return; last = me; clearTimeout(saveT); saveT = setTimeout(() => call('/save', { data: last }, 'PUT').catch(() => { }), now ? 0 : 4000); }
+addEventListener('pagehide', () => { if (acct && last) { clearTimeout(saveT); fetch(API + '/save', { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + acct.token }, body: JSON.stringify({ data: last }) }).catch(() => { }); } });
+
+// a room code: five letters and digits without the ones that look alike
+export const code = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+// the room socket reconnects on its own for 30 seconds, so a phone that loses signal keeps its seat
+export function room(id, hello, on) { let ws = null, dead = false, tries = 0, t0 = 0, ping = 0, was = false;
+  const open = () => { ws = new WebSocket(API.replace(/^http/, 'ws') + `/room/${id}?t=${encodeURIComponent(acct.token)}`);
+    ws.onopen = () => { was = true; tries = 0; t0 = 0; ws.send(JSON.stringify({ t: 'hello', ...hello() })); clearInterval(ping); ping = setInterval(() => send({ t: 'ping' }), 20000); on({ t: 'open' }); };
+    ws.onmessage = e => { try { on(JSON.parse(e.data)); } catch { } };
+    ws.onclose = () => { clearInterval(ping); if (dead) return; t0 ||= Date.now(); if (!was && tries >= 2) { on({ t: 'lost', never: true }); return; } if (Date.now() - t0 > 30000) { on({ t: 'lost' }); return; } on({ t: 'retry' }); setTimeout(open, Math.min(4000, 500 * 2 ** tries++)); }; };
+  const send = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
+  open(); return { send, close: () => { dead = true; clearInterval(ping); ws?.close(); } }; }
