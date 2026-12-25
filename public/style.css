@@ -67,3 +67,6 @@ h2{font-size:32px}#home{flex-direction:column;justify-content:space-between}#hom
 #vn b{display:block;font:900 28px/1 var(--D);color:var(--teal);text-transform:uppercase;letter-spacing:.03em}#vn span{display:block;font-weight:500;font-size:13px;color:var(--mist);margin-top:2px}
 #rl span i.ar{display:block;font:700 12px/1.3 Txt,sans-serif;font-style:normal;color:var(--teal);text-transform:uppercase;letter-spacing:.06em;margin-top:2px}
 @media (orientation:landscape) and (max-height:600px){#vn{top:auto;bottom:calc(14px + var(--b))}}
+
+/* opening cinematic: the logo lands on the spot of the menu logo */
+#cine{position:fixed;inset:0;z-index:8;display:none;cursor:pointer}#cine.on{display:block}#cine img{position:absolute;transform-origin:50% 50%;will-change:transform,opacity;filter:drop-shadow(0 6px 18px rgba(0,0,0,.55))}#cine b{position:absolute;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%) skewX(-7deg);font:700 13px/1 Txt,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--ink,#eef8f5);background:rgba(10,37,41,.62);padding:9px 16px;border-left:3px solid var(--volt,#f5e90a)}#cine b:empty{display:none}
