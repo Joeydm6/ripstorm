@@ -7,7 +7,7 @@
 <!-- every module at once, instead of a chain of imports -->
 <link rel="modulepreload" href="game.js"><link rel="modulepreload" href="kit.js"><link rel="modulepreload" href="sim.js"><link rel="modulepreload" href="parts.js"><link rel="modulepreload" href="audio.js"><link rel="modulepreload" href="sets.js"><link rel="modulepreload" href="reward.js"><link rel="modulepreload" href="looks.js"><link rel="modulepreload" href="locker.js"><link rel="modulepreload" href="online.js"><link rel="modulepreload" href="net.js"><link rel="modulepreload" href="rip.js"><link rel="modulepreload" href="finish.js"><link rel="modulepreload" href="arenas.js"><link rel="modulepreload" href="arena/lib.js"><link rel="modulepreload" href="arena/storm.js"><link rel="modulepreload" href="arena/rime.js"><link rel="modulepreload" href="arena/reef.js"><link rel="modulepreload" href="arena/sinkhole.js"><link rel="modulepreload" href="arena/deck.js"><link rel="modulepreload" href="vendor/three/build/three.module.min.js"><link rel="modulepreload" href="vendor/three/examples/jsm/postprocessing/EffectComposer.js"><link rel="modulepreload" href="vendor/three/examples/jsm/postprocessing/RenderPass.js"><link rel="modulepreload" href="vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js"><link rel="modulepreload" href="vendor/three/examples/jsm/postprocessing/OutputPass.js"><link rel="modulepreload" href="vendor/three/examples/jsm/postprocessing/Pass.js"><link rel="modulepreload" href="vendor/three/examples/jsm/postprocessing/ShaderPass.js"><link rel="modulepreload" href="vendor/three/examples/jsm/postprocessing/MaskPass.js"><link rel="modulepreload" href="vendor/three/examples/jsm/shaders/OutputShader.js"><link rel="modulepreload" href="vendor/three/examples/jsm/shaders/CopyShader.js"><link rel="modulepreload" href="vendor/three/examples/jsm/shaders/LuminosityHighPassShader.js"><link rel="modulepreload" href="vendor/three/examples/jsm/utils/BufferGeometryUtils.js"><link rel="modulepreload" href="vendor/three/examples/jsm/geometries/RoundedBoxGeometry.js">
 <link rel="preload" href="fonts/display.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="fonts/bold.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="reward.css"><link rel="stylesheet" href="pit.css"><link rel="stylesheet" href="progress.css"></head><body>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="reward.css"><link rel="stylesheet" href="pit.css"><link rel="stylesheet" href="progress.css"><link rel="stylesheet" href="maintenance.css"></head><body>
 <canvas id="gl" aria-label="Arena"></canvas><canvas id="lines"></canvas><div id="flash"></div>
 <div id="cine"><img src="logo.svg" alt="Ripstorm"><b></b></div><div id="load" tabindex="0"><img src="logo.svg" alt="Ripstorm"><b id="lt">Raising the platform</b></div>
 
@@ -21,7 +21,7 @@
 
 <div class="scr sheet" id="garage"><div class="p">
   <div class="tl"><button class="back" aria-label="Back">&lsaquo;</button><h2>My tops</h2></div>
-  <div id="topSlots"></div><h4>Emblem</h4><div id="topMarks"></div>
+  <div id="serviceAlert" hidden><p>Broken parts need repair. You can also fit your original parts in those slots for free.</p><button id="useSpare" class="go">Fit spares and fight</button></div><div id="topSlots"></div><h4>Emblem</h4><div id="topMarks"></div>
   <h4>Career since tracking began</h4><div id="career" class="nums"></div><p class="dim" id="closest"></p>
   <button id="editTop" class="go">Edit in workshop</button>
 </div></div>

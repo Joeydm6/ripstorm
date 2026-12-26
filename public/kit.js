@@ -202,6 +202,23 @@ export function buildTop(world, arch, own) {
   { const g = new THREE.CylinderGeometry(.2, .285, .075, clean ? 12 : 8, 1).toNonIndexed(); g.computeVertexNormals(); g.translate(0, .475, 0); add('kern', g, M.gem); add('kern', curveTube(() => .3, .487, .011, M.glow)); }
   add('kern', plate(sigil(arch).length ? sigil(arch) : [], .04, .505, .008), M.cap); }
   for (const [s, a] of fresh) { const c = bake(parts[s], mt(a)); partCache.set(q0 + world + s + a, c); parts[s].clear(); put(s, c); }
+  // Workshop only. Give worn parts independent uniforms, preserving the
+  // shared geometry and the selected paint, lights and gem.
+  for (const [slot, surface] of Object.entries(own?.surfaces || {})) {
+    if (!surface || (surface.material === 'steel' && surface.wear === 1)) continue;
+    WU = { value: 1 - surface.wear };
+    const palette = finish(mats(world, B[slot]), B.fin);
+    WU = wearUniform;
+    for (const mesh of parts[slot].children) {
+      const k = mesh.userData.k, m = mesh.material = palette[k];
+      if (!['ring', 'plate', 'cap', 'disc', 'bolt', 'dark', 'rubber'].includes(k)) continue;
+      if (surface.material === 'brass') m.color.set('#e5ac50');
+      if (surface.material === 'titanium') m.color.set('#929fea');
+      if (surface.material === 'polymer') {
+        m.color.set('#38bbae'); m.metalness = .08; m.roughness = .45;
+      }
+    }
+  }
   return O;
 }
 export function explode(top, k) { for (const s in LIFT) top.userData.parts[s].position.y = LIFT[s] * k; }

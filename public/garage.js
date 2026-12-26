@@ -19,6 +19,14 @@ export function round(won, cause) {
   if (won && (cause === 'burst' || cause === 'ringout')) knockouts++;
 }
 export function complete(me, won, fight) {
+  $('#victoryMark')?.remove();
+  if (won) {
+    const stamp = document.createElement('span');
+    stamp.id = 'victoryMark';
+    stamp.innerHTML = badge(me);
+    stamp.append(document.createTextNode(me.top));
+    $('#et').after(stamp);
+  }
   const r = current(me).record;
   r.matches = (r.matches || 0) + 1;
   r.wins = (r.wins || 0) + Number(won);
@@ -37,7 +45,7 @@ export function init(c) {
   clips.id = 'clips';
   $('#editTop').after(clips);
   const back = () => { c.setMode('panel'); c.show('garage'); };
-  $('#garageOpen').onclick = () => { c.setMode('panel'); c.show('garage'); draw(); Highlights.mount(c, clips, back); };
+  $('#garageOpen').onclick = () => { $('#serviceAlert').hidden = true; c.setMode('panel'); c.show('garage'); draw(); Highlights.mount(c, clips, back); };
   $('#editTop').onclick = () => c.shop();
   function draw() {
     const me = c.me, g = slots(me), active = current(me);

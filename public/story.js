@@ -24,7 +24,7 @@ const chapters = [
     ['Paz', 'Quake', '030010', 'A tight clamp can save a burst. Watch your defense drop.'],
     'Vex mixes attack and stamina. Check the estimated odds before changing your setup.'],
   ['platform', 'Platform 7', 'One last change', 'The beacon is dark. Beat the night crew to take the controls from the Warden.',
-    ['Ivo', 'Beacon', '132102', 'Read the rival’s strongest stat before you tune.'],
+    ['Ivo', 'Beacon', '132102', 'In My tops, try brass for harder hits or titanium for more spin. Steel keeps your original stats.'],
     ['Ena', 'Static', '020001', 'Protect your clamp. One burst costs two points.'],
     ['Dex', 'Squall', '322322', 'Try an inside weight to finish before stamina takes over.'],
     'The Warden holds the rim. Save spin with a round tip and watch for a burst.']

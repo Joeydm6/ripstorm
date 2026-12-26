@@ -92,6 +92,19 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
         assert page.text_content('#eNx') == 'Next: Kit'
         js('__g.home()')
         click('#garageOpen')
+        assert js("Object.values(__g.me.maintenance.parts).every(p=>p.wear<1)")
+        click('[data-slot="slagring"] [data-material]')
+        assert js("__g.me.maintenance.parts['slagring:balans'].material") == 'brass'
+        page.locator('#maintenance').scroll_into_view_if_needed()
+        shot('maintenance')
+        scrap = js('__g.me.scrap')
+        click('[data-slot="slagring"] [data-repair]')
+        assert js('__g.me.scrap') == scrap - 8
+        assert js("__g.me.maintenance.parts['slagring:balans'].wear") == 1
+        click('#editTop')
+        shot('brass')
+        click('#shop .back')
+        click('#garageOpen')
         click('#clips summary')
         click('#clips button:first-of-type')
         assert js('__g.mode') == 'replay'
@@ -115,6 +128,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
         assert not errors, errors
         assert js('__g.me.garage.tops[0].record.matches') == 1
         assert js('__g.me.garage.tops[1].record.matches || 0') == 0
+        js('''__g.me.scrap=0; __g.me.owned.kern.push('aanval'); __g.me.build.kern='aanval';
+          __g.me.maintenance.parts['kern:aanval']={wear:0,material:'steel'}; __g.start(0)''')
+        page.wait_for_selector('#serviceAlert')
+        assert page.is_disabled('[data-slot="kern"] [data-repair]')
+        click('#useSpare')
+        assert js('__g.me.build.kern') == 'balans'
+        assert js('__g.me.scrap') == 0
+        assert not errors, errors
         print('Garage, offline restart, match and career passed')
     finally:
         browser.close()

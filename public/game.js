@@ -10,6 +10,7 @@ import * as LK from './locker.js';
 import * as Highlights from './highlights.js';
 import * as Builder from './builder.js';
 import * as Story from './story.js';
+import * as Maintenance from './maintenance.js';
 import * as Garage from './garage.js';
 import * as ON from './online.js';
 import { makeImpact } from './impact.js';
@@ -62,7 +63,7 @@ const pop = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthTest: fa
 function say(txt, x, y, z, s = 1, col, top) { if (!me.set.words || (!top && clock - lastPop < 2.4)) return; lastPop = clock + (top ? .6 : 0); s = Math.min(s, 1.1) * (top ? .54 : .31); pop.material.map = word(txt, col); pop.material.needsUpdate = true; pop.position.set(x, y, z); popT = 0; popS = s; pop.visible = true; pop.material.rotation = (Math.random() - .5) * .3; }
 
 /* ---------- a top on stage ---------- */
-class Rig { constructor(build, set = scene) { this.build = { ...build }; this.key = JSON.stringify(build); this.set = set; const type = build.slagring; K.setQuality(set === scene ? .36 : .56); this.g = new T.Group(); this.lean = new T.Group(); this.top = K.buildTop(W, this.build, true); const pc = K.paintOf(build.fin), au = L.get(build.aura), tr = L.get(build.trail), base = pc?.g || HUE[type]; this.aura = K.buildAura(au?.c || base, 0, au || {}); this.blur = K.buildBlur(this.top); this.lean.add(this.top, this.blur); this.g.add(this.lean, this.aura); this.outline(); set.add(this.g); this.trail = tr ? new Trail(tr.c, tr.len, tr.c2, tr.w) : new Trail(base); set.add(this.trail.m); this.a = Math.random() * 6; this.boost = 0; this.x = 0; this.ex = 0; this.sel = null; this.slide = 0; this.reset(); }
+class Rig { constructor(build, set = scene, surfaces) { this.build = { ...build }; this.key = JSON.stringify(build); this.set = set; const type = build.slagring; K.setQuality(set === scene ? .36 : .56); this.g = new T.Group(); this.lean = new T.Group(); this.top = K.buildTop(W, this.build, surfaces ? { surfaces } : true); const pc = K.paintOf(build.fin), au = L.get(build.aura), tr = L.get(build.trail), base = pc?.g || HUE[type]; this.aura = K.buildAura(au?.c || base, 0, au || {}); this.blur = K.buildBlur(this.top); this.lean.add(this.top, this.blur); this.g.add(this.lean, this.aura); this.outline(); set.add(this.g); this.trail = tr ? new Trail(tr.c, tr.len, tr.c2, tr.w) : new Trail(base); set.add(this.trail.m); this.a = Math.random() * 6; this.boost = 0; this.x = 0; this.ex = 0; this.sel = null; this.slide = 0; this.reset(); }
   outline() { const m = new T.MeshBasicMaterial({ color: '#06191c', side: T.BackSide }), r = this.top.userData.parts.slagring, src = r.children.filter(o => ['ring', 'over'].includes(o.userData.k)); for (const o of src) { const c = new T.Mesh(o.geometry, m); c.scale.set(1.022, 1.03, 1.022); c.position.y = -.006; r.add(c); } }
   reset() { this.mend(); this.trail.L = 0; this.trail.m.visible = false; this.recoil = 0; this.dead = null; this.tee = null; this.dt = 0; this.fall = null; this.boost = 0; this.lean.rotation.set(0, 0, 0); this.lean.position.set(0, 0, 0); this.lean.visible = true; this.g.rotation.set(0, 0, 0); this.top.userData.wear.value = 0; const p = this.top.userData.parts; for (const k in p) { p[k].position.set(0, 0, 0); p[k].rotation.set(0, 0, 0); p[k].scale.setScalar(1); } this.frag = null; }
   drop() { this.mend(); this.trail.drop(); this.set.remove(this.g); }
@@ -128,7 +129,9 @@ function setHall(v) { if (inHall === v) return; inHall = v; const s = v ? hall.s
 let cut = true;
 const rip = new Rip({ scene, cam, gun, sparks, ring: ringAt, say, audio, aim0: aim, pad: $('#rip'), kick: (s, f, l = 0) => { shake = Math.max(shake, s); flash = Math.max(flash, f); if (l) lines = Math.max(lines, l); } });
 function setRigs(...b) { while (rigs.length > b.length) rigs.pop().drop(); b.forEach((t, i) => { if (rigs[i]?.key !== JSON.stringify(t)) { rigs[i]?.drop(); rigs[i] = new Rig(t); } else rigs[i].reset(); }); }
-function stage(b, drop) { const k = JSON.stringify(b); if (show3?.key !== k) { const a = show3?.a ?? 0, ex = show3?.ex ?? 0; show3?.drop(); show3 = new Rig(b, hall.scene); show3.a = a; show3.ex = ex; show3.trail.m.visible = false; } if (drop) { dropT = 0; show3.ex = 0; } }
+function stage(b, drop) {
+  const surfaces = mode === 'shop' && me.maintenance ? Object.fromEntries(S.SLOTS.map(s => [s, me.maintenance.parts[s + ':' + b[s]]])) : null;
+  const k = JSON.stringify([b, surfaces]); if (show3?.key !== k) { const a = show3?.a ?? 0, ex = show3?.ex ?? 0; show3?.drop(); show3 = new Rig(b, hall.scene, surfaces); show3.key = k; show3.a = a; show3.ex = ex; show3.trail.m.visible = false; } if (drop) { dropT = 0; show3.ex = 0; } }
 const click = (sel, f) => document.querySelectorAll(sel).forEach(b => b.onclick = e => { audio.init(); audio.play('tick', .8); f(e.currentTarget); });
 const bars = (b, cmp) => { const o = cmp && Object.fromEntries(P.uiStats(cmp)); return P.uiStats(b).map(([n, v]) => { const d = o ? v - o[n] : 0; return `<span>${n}</span><i class="sb"><u style="width:${Math.min(v, d ? o[n] : v)}%"></u>${d ? `<em class="${d > 0 ? 'up' : 'dn'}" style="left:${Math.min(v, o[n])}%;width:${Math.abs(d)}%"></em>` : ''}</i><b class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d > 0 ? '+' : ''}${d || v}</b>`; }).join(''); };
 function top0() { document.querySelectorAll('.who').forEach(e => e.innerHTML = `<b>${esc(me.name)}</b><span>Level ${level()}${title() ? ` · <i class="ttl">${esc(title())}</i>` : ''}</span>${R.xpBar(me.xp)}`); document.querySelectorAll('.scrap').forEach(e => e.innerHTML = `<b>${me.scrap}</b><span>Scrap</span>`); }
@@ -142,7 +145,7 @@ const STARTERS = [
 ];
 function starter(d = 0) { mode = 'start'; setHall(true); pick = (pick + d + 4) % 4; const [t, l] = STARTERS[pick]; stage(S.fullSet(t), true); if (d) hOrbT += d * 1.7; exT = 0; const y = S.TYPES[t]; $('#sn').textContent = y.name; $('#sc').textContent = y.style; $('#sl').textContent = l; $('#ss').innerHTML = bars(S.fullSet(t)); $('#sd').innerHTML = STARTERS.map((_, i) => `<i class="${i === pick ? 'o' : ''}"></i>`).join(''); const n = $('#sn'); n.classList.remove('in'); void n.offsetWidth; n.classList.add('in'); show('start'); audio.music('menu'); }
 const turn = d => gift ? giftPick(d) : starter(d); click('#sp', () => turn(-1)); click('#sx', () => turn(1));
-click('#sgo', () => { if (gift) giftTake(); else { const t = STARTERS[pick][0]; me.build = S.fullSet(t); me.top = S.TYPES[t].name; S.SLOTS.forEach(s => me.owned[s] = [t]); me.started = true; } store(); audio.play('lock', 1); flash = 1; strikeHall(); setTimeout(home, 650); show(); });
+click('#sgo', () => { if (gift) giftTake(); else { const t = STARTERS[pick][0]; me.build = S.fullSet(t); me.top = S.TYPES[t].name; S.SLOTS.forEach(s => me.owned[s] = [t]); me.started = true; } Maintenance.prepare(me); store(); audio.play('lock', 1); flash = 1; strikeHall(); setTimeout(home, 650); show(); });
 { let x0 = null; const h = $('#start'); h.addEventListener('pointerdown', e => x0 = e.clientX); addEventListener('pointerup', e => { if (x0 !== null && mode === 'start' && Math.abs(e.clientX - x0) > 50) { audio.play('tick'); turn(e.clientX < x0 ? 1 : -1); } x0 = null; }); }
 function strikeHall() { sparks.userData.emit(0, -.4, 0, 60); hall.spark.intensity = 120; audio.play('thunder', .8); }
 
@@ -227,7 +230,19 @@ function pickArena(done) { returnFromArena = done; beforePreview = AR.id; mode =
 click('#venue', () => pickArena(rivals));
 click('#vCancel', () => { AR.use(beforePreview); returnFromArena === rivals ? rivals() : ON.open(); });
 click('#vUse', () => { me.arena = previewId; store(); if (returnFromArena !== rivals) { mode = 'panel'; show('friends'); } returnFromArena(previewId); });
-function start(r) { Garage.begin(); Highlights.begin(); $('#eRe').textContent = ON.inCup() ? 'Back to bracket' : 'Rematch'; AR.use(r.chapter ? r.arena : r.id === 'live' ? r.arena || 'platform' : venue() || homeOf(r));
+function start(r) {
+  if (r.id !== 'live' && !Maintenance.canLaunch(me).ok) {
+    $('#garageOpen').click();
+    $('#serviceAlert').hidden = false;
+    $('#serviceAlert').scrollIntoView({ block: 'center' });
+    $('#useSpare').onclick = () => {
+      const { broken, fallback } = Maintenance.canLaunch(me);
+      for (const slot of broken) me.build[slot] = fallback[slot];
+      store(); start(r);
+    };
+    return;
+  }
+  Garage.begin(); Highlights.begin(); $('#eRe').textContent = ON.inCup() ? 'Back to bracket' : 'Rematch'; AR.use(r.chapter ? r.arena : r.id === 'live' ? r.arena || 'platform' : venue() || homeOf(r));
   const i = r.boss ? r.chapter - 1 : P.RIVALS.indexOf(r);
   $('#vFace').hidden = i < 0;
   $('#vFace').style.setProperty('--face', i*25 + '%');
@@ -274,7 +289,7 @@ function scoutPick(best, cur, baseOdds) {
   };
   $('#match').append(button);
 }
-function scoutRun() { const q = { me: me.build, foe: foe.build, prev: { ...prev }, ftune: ON.live() ? S.NEUTRAL : tune[1], skill: foe.skill, bowl: AR.bowl, power: me.pwAvg ?? .8, straight: .85, pts: [...pts] }, k = JSON.stringify(q); if (k === muKey && muRes) return; muKey = k; muRes = null; matchCard();
+function scoutRun() { const q = { parts: ON.live() ? undefined : me.maintenance?.parts, me: me.build, foe: foe.build, prev: { ...prev }, ftune: ON.live() ? S.NEUTRAL : tune[1], skill: foe.skill, bowl: AR.bowl, power: me.pwAvg ?? .8, straight: .85, pts: [...pts] }, k = JSON.stringify(q); if (k === muKey && muRes) return; muKey = k; muRes = null; matchCard();
   const done = r => { if (muKey !== k) return; muRes = r; if (mode !== 'brief') return; tuneUI(); }; try { if (!bench) { bench = new Worker('bench.js', { type: 'module' }); bench.w = {}; bench.onmessage = e => { bench.w[e.data.id]?.(e.data.r); delete bench.w[e.data.id]; }; bench.onerror = () => { bench.bad = true; }; } if (bench.bad) throw 0; const id = ++benchId; bench.w[id] = done; bench.postMessage({ id, scout: q }); } catch { import('./bench.js').then(m => done(m.options({ ...q, n: 16 }))); } }
 function brief() { mode = 'brief';
   const profile = foe.chapter ? [foe.lesson, foe.line] : profiles[foe.id];
@@ -318,7 +333,7 @@ function launch(l) { const mine = { ...l, pos: aim.pos, tilt: aim.tilt }; if (ch
     challengePull = cancelPull = null; practice = false;
     return send(mine);
   }
-  if (practice) return practiceReport(l); if (ON.live()) { mode = 'wait'; pull = 1; gunT = 9; audio.play('rip', .7); vib(20); show('hud'); return ON.rip(mine, round, tune[0]); } hist = []; seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0; const R = S.mulberry(seed ^ 77), rivalLaunch = S.cpuLaunch(R, foe.skill); F = S.createFight([{ type: me.build, tune: tune[0], launch: mine }, { type: foe.build, tune: tune[1], launch: rivalLaunch }], seed, AR.bowl); F.launch = mine; F.rivalLaunch = rivalLaunch; go(l); }
+  if (practice) return practiceReport(l); if (ON.live()) { mode = 'wait'; pull = 1; gunT = 9; audio.play('rip', .7); vib(20); show('hud'); return ON.rip(mine, round, tune[0]); } hist = []; seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0; const R = S.mulberry(seed ^ 77), rivalLaunch = S.cpuLaunch(R, foe.skill); F = S.createFight([{ ...Maintenance.prepare(me), tune: tune[0], launch: mine }, { type: foe.build, tune: tune[1], launch: rivalLaunch }], seed, AR.bowl); F.launch = mine; F.rivalLaunch = rivalLaunch; go(l); }
 click('#practiceRetry', () => aimUp()); click('#practiceExit', () => rivals()); click('#practiceQuit', () => {
   if (!cancelPull) return rivals();
   const cancel = cancelPull;
@@ -375,6 +390,7 @@ function finish() {
   Garage.round(won, F.cause); Highlights.score(pts);
   audio.play(won ? 'win' : 'lose', .8); if (pts[w] < 3) { round++; const rng = S.mulberry(seed ^ 907); if (!ON.live() && rng() < .3 + foe.skill * .6) { const k = P.TUNE[rng() * 3 | 0].k; tune[1] = { ...tune[1], [k]: (rng() * 3 | 0) - 1 }; } prev = { ...tune[0] }; $('#bh').textContent = `${won ? 'Your' : foe.name + "'s"} round, +${p}`; brief(); $('#roundScore').textContent = `${me.name} ${pts[0]} – ${pts[1]} ${foe.name}`; $('#obs').textContent = obs.join(' '); return; }
   Highlights.save(me, foe, AR.id, F, hist, pts, snap);
+  if (!F.net) Maintenance.after(me, F);
   const prize = won && Story.prize(me, foe);
   mode = 'end'; Garage.complete(me, won, F); R.end(won, obs[0]);
   if (prize) $('#es').textContent += ' ' + prize;
@@ -391,7 +407,7 @@ function highlight(clip, done) {
 const RC = { highlight, challengeAim, watchChallenge, fresh: FRESH, get me() { return me; }, store, level, have, S, get foe() { return foe; }, get pts() { return pts; }, get F() { return F; }, get rigs() { return rigs; }, get show3() { return show3; }, get mode() { return mode; }, get clock() { return clock; }, get bowl() { return AR.bowl; }, get tune() { return tune; }, hall, sparks, audio, dress, stage, setHall, show, start, shop, bars, vib, strike, tint, wore, setMode: m => { mode = m; }, restage: () => stage(draft ? { ...me.build, [sel]: draft } : me.build), refit: () => { const r = rigs[0]; if (r && r.key !== JSON.stringify(me.build)) { const n = new Rig(me.build); n.a = r.a; r.drop(); rigs[0] = n; } }, fx: o => { if (o.flash) flash = Math.max(flash, o.flash); if (o.shake) shake = Math.max(shake, o.shake); }, light: (x, y, z, i) => { hitL.position.set(x, y, z); hitI = Math.max(hitI, i); }, ring: ringAt, home, top0, demo: it => R.demo(it), lock: k => LK.open(k), rivals, pickArena, netFight, get round() { return round; },
   startLive: (r, p, n) => { start(r); if (p) { pts = [...p]; round = n || 1; } },
   forfeit: (p, n, over, quiet) => { pts = [...p]; round = n; F = null; drawPts(); if (over) { mode = 'end'; Garage.complete(me, pts[0] >= 3, null); R.end(pts[0] >= 3, `${foe.name} left the match.`); } else if (!quiet || mode === 'wait' || mode === 'aim') brief(); } };
-Builder.init(RC); Story.init(RC); Garage.init(RC); R.init(RC); LK.init(RC); ON.init(RC); $('.fitRow').append($('#fins')); booted = true; wore();
+Builder.init(RC); Story.init(RC); Garage.init(RC); Maintenance.init(RC); R.init(RC); LK.init(RC); ON.init(RC); $('.fitRow').append($('#fins')); booted = true; wore();
 
 /* ---------- workshop ---------- */
 let draft = null, afterFit = null; function shop(s, a, after) { mode = 'shop'; afterFit = after || null; setHall(true); if (s) sel = s; draft = s && a && a !== me.build[s] ? a : null; setView(s ? 'part' : 'whole'); stage(draft ? { ...me.build, [sel]: draft } : me.build, true); audio.music('menu'); audio.crowd(0); top0(); drawShop(); R.fins(); show('shop'); if (!s) setTimeout(() => { if (mode === 'shop' && view === 'whole') setView('part'); }, 1500); }
@@ -408,7 +424,7 @@ function drawShop() { $('#tn').value = me.top; $('#slots').innerHTML = S.SLOTS.m
   $('#cards').innerHTML = P.FAM.map(a => `<button data-a="${a}" class="${have(sel, a) ? '' : 'no'}" aria-pressed="${a === cur}"><img src="img/${sel}-${a}.webp" alt=""><b>${P.PART[sel][a].n}</b><span>${a === me.build[sel] ? 'Fitted' : have(sel, a) ? 'Owned' : CRAFT + ' scrap'}</span></button>`).join(''); $('#pn').textContent = t.n; $('#pt').textContent = t.t; $('#pk').textContent = P.SLOT[sel]; $('#sts').innerHTML = shopStats(nb); const f = $('#fit'); f.disabled = cur === me.build[sel] || (!own && me.scrap < CRAFT); f.textContent = cur === me.build[sel] ? 'Fitted' : own ? 'Fit part' : me.scrap < CRAFT ? `Need ${CRAFT - me.scrap} more scrap` : `Craft for ${CRAFT} scrap`;
   runBench(cur); click('#slots button', b => { sel = b.dataset.s; setView('part'); if (draft) { draft = null; stage(me.build); } drawShop(); }); click('#cards button', b => { draft = b.dataset.a; const nb2 = { ...me.build, [sel]: draft }; setView('part'); stage(nb2); show3.slide = 1; drawShop(); }); }
 // measured on the test bench: real fights against all five rivals, fitted build versus the part on show
-function measured(b, cb) { const k = JSON.stringify(b); if (benchFor[k]) return cb(benchFor[k]); const done = r => { benchFor[k] = r; cb(r); }; try { if (!bench) { bench = new Worker('bench.js', { type: 'module' }); bench.w = {}; bench.onmessage = e => { bench.w[e.data.id]?.(e.data.r); delete bench.w[e.data.id]; }; bench.onerror = () => { bench.bad = true; }; } if (bench.bad) throw 0; const id = ++benchId; bench.w[id] = done; bench.postMessage({ id, build: b }); setTimeout(() => { if (bench.w[id]) import('./bench.js').then(m => done(m.measure(b, 6))); }, 6000); } catch { import('./bench.js').then(m => done(m.measure(b, 6))); } }
+function measured(b, cb) { const parts = me.maintenance?.parts, k = JSON.stringify([b, parts]); if (benchFor[k]) return cb(benchFor[k]); const done = r => { benchFor[k] = r; cb(r); }; try { if (!bench) { bench = new Worker('bench.js', { type: 'module' }); bench.w = {}; bench.onmessage = e => { bench.w[e.data.id]?.(e.data.r); delete bench.w[e.data.id]; }; bench.onerror = () => { bench.bad = true; }; } if (bench.bad) throw 0; const id = ++benchId; bench.w[id] = done; bench.postMessage({ id, build: b, parts }); setTimeout(() => { if (bench.w[id]) import('./bench.js').then(m => done(m.measure(b, 6, parts))); }, 6000); } catch { import('./bench.js').then(m => done(m.measure(b, 6, parts))); } }
 function runBench(cur) { const now = me.build, nb = { ...now, [sel]: cur }, key = JSON.stringify(nb), el = $('#bench'); el.dataset.k = key; const rows = [['Wins', 'win', '%'], ['Hit power', 'hit', ''], ['KO dealt', 'ko', '%'], ['KO taken', 'out', '%', 1]], draw = (a, b) => { if (el.dataset.k !== key) return; el.innerHTML = rows.map(([n, k, u, bad]) => { const v = b ? b[k] : a?.[k], d = b && a ? Math.round(b[k]) - Math.round(a[k]) : 0; return `<div><b>${v === undefined ? '...' : Math.round(v) + u}</b><span>${n}</span>${d ? `<em class="${(d > 0) !== !!bad ? 'up' : 'dn'}">${d > 0 ? '+' : ''}${d}${u}</em>` : ''}</div>`; }).join(''); }; draw(); measured(now, a => { if (key === JSON.stringify(now)) return draw(a); if (el.dataset.k === key) measured(nb, b => draw(a, b)); }); }
 click('#fit', () => { const own = have(sel, draft), follow = afterFit; afterFit = null; if (!own) { me.scrap -= CRAFT; me.owned[sel].push(draft); } me.build = { ...me.build, [sel]: draft }; draft = null; afterFit = null; store(); setView('join'); hall.work(); vib(20); setTimeout(() => { if (mode !== 'shop') return; audio.play('lock', 1); audio.play('weld', .9); shake = .2; for (let i = 0; i < 6; i++) setTimeout(() => { hall.spark.intensity = 110; const a = Math.random() * 6.28; sparks.userData.emit(Math.cos(a) * .9, -.1, Math.sin(a) * .9, 14, a); }, i * 110); }, 420); setTimeout(() => { if (mode === 'shop' && view === 'join') setView('whole'); }, 2200); if (follow === 'rematch' && !ON.live()) { const fitted = me.build, rival = foe; setTimeout(() => { if (mode === 'shop' && me.build === fitted && !draft && foe === rival) start(rival); }, 2350); } top0(); drawShop(); });
 $('#tn').onchange = e => { me.top = e.target.value.trim().slice(0, 16) || me.top; e.target.value = me.top; store(); };
@@ -417,7 +433,9 @@ $('#tn').onchange = e => { me.top = e.target.value.trim().slice(0, 16) || me.top
 function board() { mode = 'panel'; show('board'); R.board(); }
 function settings() { mode = 'panel'; $('#nm').value = me.name; $('#mu').value = me.set.music; $('#fx').value = me.set.sfx; $('#vb1').checked = me.set.vib; $('#wd').checked = me.set.words; $('#rp').checked = me.set.replay; document.querySelectorAll('#gf button').forEach(b => b.setAttribute('aria-pressed', b.dataset.g === me.set.gfx)); $('#rs').textContent = 'Erase progress'; $('#rs').dataset.s = ''; show('settings'); }
 $('#nm').onchange = e => { me.name = e.target.value.trim().slice(0, 14) || 'You'; store(); }; $('#mu').oninput = e => { me.set.music = +e.target.value; audio.vol.music = me.set.music / 100; audio.apply(); store(); }; $('#fx').oninput = e => { me.set.sfx = +e.target.value; audio.vol.sfx = me.set.sfx / 100; audio.apply(); store(); }; $('#fx').onchange = () => audio.big(0); $('#wd').onchange = e => { me.set.words = e.target.checked; store(); }; $('#rp').onchange = e => { me.set.replay = e.target.checked; store(); }; $('#vb1').onchange = e => { me.set.vib = e.target.checked; store(); vib(40); };
-click('#gf button', b => { me.set.gfx = b.dataset.g; store(); applySet(); settings(); }); click('#rs', b => { if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Tap again to erase everything'; return; } const s = me.set; me = FRESH(); me.set = s; store(); pick = 0; starter(); });
+click('#gf button', b => { me.set.gfx = b.dataset.g; store(); applySet(); settings(); }); click('#rs', b => { if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Tap again to erase everything'; return; } const s = me.set, account = me.account;
+  try { localStorage.removeItem('ripstorm-highlights:' + (account || 'guest')); if (account) localStorage.removeItem('ripstorm-local:' + account); } catch { }
+  me = FRESH(); me.set = s; if (account) me.account = account; store(); pick = 0; starter(); });
 
 
 /* ---------- loop ---------- */
