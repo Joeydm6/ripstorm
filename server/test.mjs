@@ -47,5 +47,11 @@ const timeoutRoom = 'F' + rnd.slice(0, 4).toUpperCase().replace(/[^A-Z0-9]/g, 'Q
 const joinTimeout = (tok, build, name) => new Promise((res, rej) => { const w = new WebSocket(`${WS}/room/${timeoutRoom}?t=${tok}`), got = []; w.onmessage = e => got.push(JSON.parse(e.data)); w.onopen = () => { w.send(JSON.stringify({ t: 'hello', build, top: name })); res({ w, got }); }; w.onerror = rej; });
 const af = await joinTimeout(A.token, set('aanval'), 'Red'), bf = await joinTimeout(B.token, set('verdediging'), 'Wall');
 await wait(() => af.got.some(m => m.t === 'seats' && m.seats[1]?.build)); bf.w.close(); await wait(() => af.got.some(m => m.t === 'left'));
-const lost = await wait(() => af.got.find(m => m.t === 'forfeit'), 36000); ok(lost.i === 1 && lost.pts[0] === 1 && !lost.over, '30-second absence forfeits exactly one round');
+await new Promise(resolve => setTimeout(resolve, 1600));
+const rejoined = await joinTimeout(B.token, set('verdediging'), 'Wall');
+await wait(() => af.got.some(m => m.t === 'back'));
+rejoined.w.close();
+await wait(() => af.got.filter(m => m.t === 'left').length === 2);
+const secondDrop = Date.now();
+const lost = await wait(() => af.got.find(m => m.t === 'forfeit'), 36000); ok(Date.now() - secondDrop >= 29000 && lost.i === 1 && lost.pts[0] === 1 && !lost.over, '30-second absence forfeits exactly one round');
 a.w.close(); b2.w.close(); af.w.close(); process.exit(0);
