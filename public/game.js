@@ -30,8 +30,11 @@ K.setQuality(.46);
 const ren = K.makeRenderer($('#gl')), cam = new T.PerspectiveCamera(40, 1, .1, 90), scene = K.buildWorld(ren, W), hall = buildHall(scene.environment), dress = dressArena(scene); K.setTone(ren, W); scene.userData.key.shadow.mapSize.set(1024, 1024);
 Object.assign(scene.userData.key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 }); scene.userData.key.shadow.camera.updateProjectionMatrix();
 const AR = arenas(ren, cam, scene, dress, () => bloomOn ? comp.readBuffer : null); // every rival fights in its own arena
-let PR = Math.min(devicePixelRatio || 1, 2), bloomOn = true;
-const rp = new RenderPass(scene, cam), comp = new EffectComposer(ren, new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4 })), bloom = new UnrealBloomPass(new T.Vector2(4, 4), .26, .35, 1.35); comp.addPass(rp); comp.addPass(bloom); comp.addPass(new OutputPass());
+// Limit the offscreen buffers on dense touch displays. Keep High selectable.
+const mobileDisplay = matchMedia('(pointer:coarse)').matches && devicePixelRatio > 1;
+const bloomSupported = ren.extensions.has('EXT_color_buffer_float') || ren.extensions.has('EXT_color_buffer_half_float');
+let PR = Math.min(devicePixelRatio || 1, mobileDisplay ? 1.5 : 2), bloomOn = bloomSupported;
+const rp = new RenderPass(scene, cam), comp = new EffectComposer(ren, new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: mobileDisplay ? 0 : 4 })), bloom = new UnrealBloomPass(new T.Vector2(4, 4), .26, .35, 1.35); comp.addPass(rp); comp.addPass(bloom); comp.addPass(new OutputPass());
 const add3 = o => { o.frustumCulled = false; scene.add(o); return o; }, glowM = (o = {}) => new T.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, ...o });
 // light trails on the bowl
 class Trail { constructor(c, n = 34, c2 = null, w = 1) { this.n = n; this.c = new T.Color(c); this.w = .34 * w; const a = new T.Color(c), b = new T.Color(c2 && c2 !== 'hue' ? c2 : c), h = {}; a.getHSL(h); this.cs = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const q = i / (n - 1), k = c2 === 'hue' ? new T.Color().setHSL((h.h + q * .85) % 1, 1, .55) : a.clone().lerp(b, q); this.cs.set([k.r, k.g, k.b], i * 3); } this.q = new Float32Array(n * 3); this.h = 0; this.L = 0; const g = this.g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 6), 3)); g.setAttribute('color', new T.BufferAttribute(new Float32Array(n * 6), 3)); const I = []; for (let i = 0; i < n - 1; i++) I.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(I); this.m = add3(new T.Mesh(g, glowM({ vertexColors: true, opacity: .55 }))); }
@@ -120,7 +123,7 @@ const title = () => L.get(L.state(me).on.title)?.n || ''; function wore() { audi
 const store = () => { me.edited = Date.now(); try { localStorage.setItem('ripstorm', JSON.stringify(me)); } catch { } ON.saved(me); };
 const level = () => 1 + Math.floor(me.xp / 250), have = (s, a) => me.owned[s].includes(a), ownedN = () => S.SLOTS.reduce((n, s) => n + me.owned[s].length, 0), CRAFT = 100;
 const vib = n => { if (me.set.vib) navigator.vibrate?.(n); };
-function applySet() { audio.vol.music = me.set.music / 100; audio.vol.sfx = me.set.sfx / 100; audio.apply(); const g = me.set.gfx; PR = Math.min(devicePixelRatio || 1, g === 'low' ? 1.25 : 2); bloomOn = g !== 'low'; size(); if (warmed.size && !warmed.has(bloomOn ? 'bloom' : 'direct')) warmScenes(); }
+function applySet() { audio.vol.music = me.set.music / 100; audio.vol.sfx = me.set.sfx / 100; audio.apply(); const g = me.set.gfx; PR = Math.min(devicePixelRatio || 1, g === 'low' ? 1.25 : g === 'auto' && mobileDisplay ? 1.5 : 2); bloomOn = g !== 'low' && bloomSupported; size(); if (warmed.size && !warmed.has(bloomOn ? 'bloom' : 'direct')) warmScenes(); }
 
 /* ---------- state ---------- */
 let mode = 'boot', foe = P.RIVALS[0], rigs = [], show3 = null, F = null, clock = 0, acc = 0, evi = 0, ts = 1, stop = 0, slow = 0, shake = 0, flash = 0, lines = 0, endT = 0, vsT = 0, pts = [0, 0], tune = [{}, {}], prev = {}, round = 1, orbit = .5, zoom = 1, seed = 1, fpsN = 0, fpsT = 0, sel = 'slagring', pick = 0, exT = 0, dropT = 9, dropFrom = null, log = null, inHall = false, hOrb = .4, hOrbT = .4, practice = false;
@@ -188,7 +191,9 @@ function giftTake() { const g = gift.tops[pick]; me.build = g.build; me.top = g.
 
 /* ---------- menu ---------- */
 function home() {
+  if (ON.live()) ON.leave();
   if (!me.started) return starter();
+  $('#home').classList.toggle('hasCup', ON.hasCup());
   $('#gCup b').textContent = ON.hasCup() ? 'My cup' : 'Host cup';
   $('#garageOpen i').innerHTML = Garage.badge(me); mode = 'home'; setHall(false); setRigs(me.build); top0(); $('#mt').textContent = me.top; const nx = P.RIVALS.find(r => !me.riv[r.id]?.w); $('#mn').textContent = nx ? `Next: ${nx.name}` : 'All rivals beaten'; $('#mw').textContent = `${ownedN()} of 24 parts`; $('#mlk').textContent = `${L.state(me).own.length} of ${L.ITEMS.length} looks`; $('#ml').textContent = `${me.w} won, ${me.l} lost`; $('#gFriend span').textContent = ON.hint();
   show('home'); audio.crowd(.07); dress.board(); audio.music('menu'); audio.spin(0, 0); audio.spin(1, 0); ON.homeHook(); }
@@ -216,7 +221,7 @@ function rivals() {
   }).join('');
   show('rivals'); click('#rl button', b => start(P.RIVALS[+b.dataset.r]));
 }
-let challengePull = null, cancelPull = null, replayDone = null;
+let challengePull = null, cancelPull = null, replayDone = null, cupReturn = null;
 function challengeAim(submit, cancel) {
   challengePull = submit; cancelPull = cancel;
   practiceLaunch();
@@ -224,17 +229,35 @@ function challengeAim(submit, cancel) {
   $('#clk').textContent = '1';
   $('#practiceQuit').textContent = 'Cancel';
 }
-function watchChallenge({ fight, seat, names }, done) {
+function watchChallenge({ fight, seat, names, round: number, before }, done) {
   const other = 1 - seat, a = fight.entries[seat], b = fight.entries[other];
   replayDone = done;
   foe = { id: 'exhibition', name: names[other], build: b.type };
-  pts = [0, 0]; round = 1; tune = [{}, {}];
+  practice = false;
+  pts = before || [0, 0]; round = number || 1; tune = [{}, {}];
   AR.use(fight.bowl); setHall(false); setRigs(a.type, b.type);
   compileRigs();
   $('#yn').textContent = names[seat]; $('#rv').textContent = names[other];
   aimUp();
   $('#big').classList.remove('go2');
   netFight({ ...fight, seat }, a.launch);
+}
+function stopWatching() {
+  replayDone = null; F = null; rep = null;
+  fin.clearCaption(); rip.off(); pop.visible = false;
+  audio.spin(0, 0); audio.spin(1, 0); audio.music('menu'); audio.crowd(.07);
+  setRigs(me.build); mode = 'panel'; show('friends');
+}
+function cupPractice(back) {
+  cupReturn = back;
+  $('#practiceExit').textContent = 'Back to cup';
+  practiceLaunch();
+}
+function finishPractice() {
+  if (!cupReturn) return rivals();
+  const back = cupReturn; cupReturn = null; practice = false;
+  $('#practiceExit').textContent = 'Back to rivals';
+  stopWatching(); back();
 }
 function practiceLaunch() {
   practice = true; foe = P.RIVALS[0]; round = 1; pts = [0, 0]; AR.use('platform'); setHall(false); setRigs(me.build, foe.build);
@@ -341,6 +364,7 @@ click('#venue', () => pickArena(rivals));
 click('#vCancel', () => { AR.use(beforePreview); returnFromArena === rivals ? rivals() : ON.open(); });
 click('#vUse', () => { me.arena = previewId; store(); if (returnFromArena !== rivals) { mode = 'panel'; show('friends'); } returnFromArena(previewId); });
 function start(r) {
+  practice = false;
   if (r.id !== 'live' && !Maintenance.canLaunch(me).ok) {
     $('#garageOpen').click();
     $('#serviceAlert').hidden = false;
@@ -427,7 +451,13 @@ function aimUp() { pull = 0; gunT = 9; launchAnnounced = false; if (!practice) b
 const aimTxt = () => { $('#tx').textContent = aim.tilt < .3 ? 'Flat: wide orbit, more stamina' : aim.tilt < .65 ? 'Angled: early contact' : 'Steep: straight for the middle'; $('#px').textContent = Math.abs(aim.pos) < .2 ? 'Opposite your rival' : aim.pos < 0 ? 'From the left' : 'From the right'; };
 $('#pos').oninput = e => { aim.pos = e.target.value / 100; aimTxt(); }; $('#tilt').oninput = e => { aim.tilt = e.target.value / 100; aimTxt(); };
 { const pad = $('#rip'), kn = $('#knob'); let s = null; const end = () => { if (!s) return; const q = s; s = null; const d = q.y - q.y0, dt = Math.max(30, q.t - q.t0); if (d < 45) { pull = 0; kn.style.transform = ''; $('#rt').textContent = 'Pull all the way down'; return; } announceLaunch(); const l = rip.result(); if (!practice && l.power > .8 && l.straight > .7) { me.rips = (me.rips || 0) + 1; store(); } launch(l); };
-  pad.onpointerdown = e => { if (mode !== 'aim') return; audio.init(); pad.setPointerCapture?.(e.pointerId); s = { x0: e.clientX, y0: e.clientY, y: e.clientY, t0: e.timeStamp, t: e.timeStamp, dev: 0 }; }; pad.onpointermove = e => { if (!s) return; const d = e.clientY - s.y0; if (d >= 45) announceLaunch(); if (d < 6) { s.t0 = e.timeStamp; s.x0 = e.clientX; } s.y = Math.max(s.y, e.clientY); s.t = e.timeStamp; s.dev = Math.max(s.dev, Math.abs(e.clientX - s.x0)); pull = cl(d / (pad.clientHeight - 94)); kn.style.transform = `translate(${cl(e.clientX - s.x0, -50, 50)}px,${cl(d, 0, pad.clientHeight - 94)}px)`; if (d > pad.clientHeight - 60) end(); }; pad.onpointerup = pad.onpointercancel = end; pad.onkeydown = e => { if (mode === 'aim' && (e.key === 'Enter' || e.key === ' ')) { announceLaunch(); launch({ power: .8, straight: .8 }); } }; }
+  pad.onpointerdown = e => { if (mode !== 'aim' || e.isPrimary === false) return; audio.init(); try { pad.setPointerCapture?.(e.pointerId); } catch { } s = { id: e.pointerId, x0: e.clientX, y0: e.clientY, y: e.clientY, t0: e.timeStamp, t: e.timeStamp, dev: 0 }; }; pad.onpointermove = e => { if (!s || s.id !== e.pointerId || mode !== 'aim') return; const d = e.clientY - s.y0; if (d >= 45) announceLaunch(); if (d < 6) { s.t0 = e.timeStamp; s.x0 = e.clientX; } s.y = Math.max(s.y, e.clientY); s.t = e.timeStamp; s.dev = Math.max(s.dev, Math.abs(e.clientX - s.x0)); pull = cl(d / (pad.clientHeight - 94)); kn.style.transform = `translate(${cl(e.clientX - s.x0, -50, 50)}px,${cl(d, 0, pad.clientHeight - 94)}px)`; if (d > pad.clientHeight - 60) end(); }; pad.onpointerup = e => { if (s?.id === e.pointerId && mode === 'aim') end(); };
+  pad.onpointercancel = pad.onlostpointercapture = e => {
+    if (s?.id !== e.pointerId) return;
+    s = null; pull = 0; kn.style.transform = '';
+    if (mode === 'aim') $('#rt').textContent = 'Flick again';
+  };
+  pad.onkeydown = e => { if (mode === 'aim' && (e.key === 'Enter' || e.key === ' ')) { announceLaunch(); launch({ power: .8, straight: .8 }); } }; }
 // a clean slow-motion replay of the deciding hit
 let hist = [], rep = null; const snap = s => ({ x: s.x, z: s.z, vx: s.vx, vz: s.vz, spin: s.spin, wob: s.wob, hp: s.hp, dash: s.dash, alive: s.alive, out: s.out, i: s.i });
 const viewOf = s => { const o = Object.create(s); o.x = s.rx ?? s.x; o.z = s.rz ?? s.z; return o; };
@@ -437,7 +467,7 @@ function stepReplay(dt) { if (!rep) return fin.step(dt); const p = rep.t; rep.t 
   sparks.userData.tick(g * 1.2); const l = h.s[rep.L.i], a = rep.a + (rep.t - rep.T0) * .35, D = cam.aspect < 1 ? 6.4 : 4.6; wp.set(l.x + Math.cos(a) * D, K.BOWL(Math.hypot(l.x, l.z)) + 1.0, l.z + Math.sin(a) * D); wt.set(l.x * .92, K.BOWL(Math.hypot(l.x, l.z)) + .15, l.z * .92); if (rep.t > rep.end) finish(); }
 $('#rep').onclick = () => mode === 'replay' && finish();
 // spin out and ring out replays, and the edge catch teeter, live in finish.js
-const fin = makeFinish({ K, impact, cam, wp, wt, sparks, hitL, audio, dress, ringAt, scratch, finish, show, pop, feed: (i, t) => feed(i, t), names: () => [me.name, foe.name], get F() { return F; }, get hist() { return hist; }, get rigs() { return rigs; }, get clock() { return clock; }, set mode(v) { mode = v; }, fx: { set slow(v) { slow = v; }, set zoom(v) { zoom = v; }, set hitI(v) { hitI = v; }, set shake(v) { shake = v; }, set flash(v) { flash = v; }, set cut(v) { cut = v; } } });
+const fin = makeFinish({ K, impact, cam, wp, wt, sparks, hitL, audio, dress, ringAt, scratch, finish, show, pop, feed: (i, t) => feed(i, t), names: () => [replayDone ? $('#yn').textContent : me.name, foe.name], get F() { return F; }, get hist() { return hist; }, get rigs() { return rigs; }, get clock() { return clock; }, set mode(v) { mode = v; }, fx: { set slow(v) { slow = v; }, set zoom(v) { zoom = v; }, set hitI(v) { hitI = v; }, set shake(v) { shake = v; }, set flash(v) { flash = v; }, set cut(v) { cut = v; } } });
 function practiceReport(l) {
   const power = Math.round(l.power * 100), straight = Math.round(l.straight * 100);
   const { grade, tip } = rip.feedback(l);
@@ -450,14 +480,14 @@ function launch(l) { const mine = { ...l, pos: aim.pos, tilt: aim.tilt }; if (sq
     return send(mine);
   }
   if (practice) return practiceReport(l); if (ON.live()) { mode = 'wait'; pull = 1; gunT = 9; audio.play('rip', .7); vib(20); show('hud'); return ON.rip(mine, round, tune[0]); } hist = []; seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0; const R = S.mulberry(seed ^ 77), rivalLaunch = S.cpuLaunch(R, foe.skill); F = S.createFight([{ ...Maintenance.prepare(me), tune: tune[0], launch: mine }, { type: foe.build, tune: tune[1], launch: rivalLaunch }], seed, AR.bowl); F.launch = mine; F.rivalLaunch = rivalLaunch; go(l); }
-click('#practiceRetry', () => aimUp()); click('#practiceExit', () => rivals()); click('#practiceQuit', () => {
+click('#practiceRetry', () => aimUp()); click('#practiceExit', finishPractice); click('#practiceQuit', () => {
   if (squad) return clearFour();
-  if (!cancelPull) return rivals();
+  if (!cancelPull) return finishPractice();
   const cancel = cancelPull;
   challengePull = cancelPull = null; practice = false; mode = 'panel'; show('friends'); cancel();
 });
 // a live round: the server sent seed, both launches and the whole track. Your top is always index 0 here.
-function netFight(m, mine) { hist = []; seed = m.seed; const a = m.entries[m.seat], b = m.entries[1 - m.seat]; tune[1] = { ...b.tune }; F = S.createFight([{ type: a.type || me.build, tune: a.tune, launch: mine }, { type: foe.build, tune: b.tune, launch: b.launch }], m.seed, AR.bowl); F.net = { m, flip: m.seat === 1, ev: 0 }; F.launch = mine; F.rivalLaunch = b.launch; netStep(F, 0); go(mine); }
+function netFight(m, mine) { if (m.before) { pts = [...m.before]; drawPts(); } hist = []; seed = m.seed; const a = m.entries[m.seat], b = m.entries[1 - m.seat]; tune[1] = { ...b.tune }; F = S.createFight([{ type: a.type || me.build, tune: a.tune, launch: mine }, { type: foe.build, tune: b.tune, launch: b.launch }], m.seed, AR.bowl); F.net = { m, flip: m.seat === 1, ev: 0 }; F.launch = mine; F.rivalLaunch = b.launch; netStep(F, 0); go(mine); }
 // play the server's track: interpolate the frames, add its events on time, end with its final state. Seat 1 sees the bowl turned half a circle.
 const FLIPK = new Set(['x', 'z', 'vx', 'vz']), flipEv = e => { const o = { ...e }; for (const k of ['x', 'z', 'nx', 'nz', 'vx', 'vz']) if (typeof o[k] === 'number') o[k] = -o[k]; for (const k of ['i', 'by']) if (o[k] === 0 || o[k] === 1) o[k] = 1 - o[k]; return o; };
 function netStep(F, g) { const N = F.net, m = N.m, T = Math.min(F.t + g, m.dur), tr = m.track, D = m.DYN.length, Wd = D + m.FLAG.length, k = T / m.dt, i0 = Math.min(Math.floor(k), tr.length - 1), i1 = Math.min(i0 + 1, tr.length - 1), q = cl(k - Math.floor(k)); F.t = T;
@@ -530,6 +560,7 @@ function knockoutCamera(port, dt) {
   return 1 - Math.exp(-dt * (out ? 15 : 9));
 }
 function finish() {
+  $('#big').classList.remove('go2');
   if (replayDone) {
     const done = replayDone; replayDone = null;
     audio.spin(0, 0); audio.spin(1, 0); audio.music('menu');
@@ -537,9 +568,10 @@ function finish() {
   }
   dress.board(me.name, foe.name, Math.min(3, pts[0] + (F.winner === 0 ? S.POINTS[F.cause] : 0)), Math.min(3, pts[1] + (F.winner === 1 ? S.POINTS[F.cause] : 0))); $('#did').innerHTML = P.report(F.tops[0]).map(([s, a, n, t]) => `<li><img src="img/${s}-${a}.webp" alt=""><span><b>${n}</b>${t}</span></li>`).join(''); const w = F.winner, p = S.POINTS[F.cause], won = w === 0; pts[w] = Math.min(3, pts[w] + p); drawPts(); const L = F.launch, h = Math.round(F.tops[0].hp * 100), obs = [causeTxt[F.cause][won ? 0 : 1], `You won ${log.hits[0]} of ${log.hits[0] + log.hits[1]} clashes.`, `Your top has ${Math.max(0, h)}% of its hold left.`]; if (!won) obs.push(lossWhy[F.cause]); obs.push(`Pull power: ${Math.round(L.power * 100)}% vs ${Math.round(F.rivalLaunch.power * 100)}%.`); if (!won && L.straight < .55) obs.push('Your pull was crooked, so you started with a wobble.'); else if (!won && L.power < .6) obs.push('A faster pull gives you more spin at the start.');
   Garage.round(won, F.cause); Highlights.score(pts);
-  audio.play(won ? 'win' : 'lose', .8); if (pts[w] < 3) { round++; const rng = S.mulberry(seed ^ 907); if (!ON.live() && rng() < .3 + foe.skill * .6) { const k = P.TUNE[rng() * 3 | 0].k; tune[1] = { ...tune[1], [k]: (rng() * 3 | 0) - 1 }; } prev = { ...tune[0] }; $('#bh').textContent = `${won ? 'Your' : foe.name + "'s"} round, +${p}`; brief(); $('#roundScore').textContent = `${me.name} ${pts[0]} – ${pts[1]} ${foe.name}`; $('#obs').textContent = obs.join(' '); return; }
+  audio.play(won ? 'win' : 'lose', .8); if (pts[w] < 3) { round++; if (ON.live()) ON.roundReady(); const rng = S.mulberry(seed ^ 907); if (!ON.live() && rng() < .3 + foe.skill * .6) { const k = P.TUNE[rng() * 3 | 0].k; tune[1] = { ...tune[1], [k]: (rng() * 3 | 0) - 1 }; } prev = { ...tune[0] }; $('#bh').textContent = `${won ? 'Your' : foe.name + "'s"} round, +${p}`; brief(); $('#roundScore').textContent = `${me.name} ${pts[0]} – ${pts[1]} ${foe.name}`; $('#obs').textContent = obs.join(' '); return; }
   Highlights.save(me, foe, AR.id, F, hist, pts, snap);
   if (!F.net) Maintenance.after(me, F);
+  if (ON.live()) ON.finished();
   const prize = won && Story.prize(me, foe);
   mode = 'end'; Garage.complete(me, won, F); R.end(won, obs[0]);
   if (prize) $('#es').textContent += ' ' + prize;
@@ -554,25 +586,54 @@ function highlight(clip, done) {
   replay();
 }
 // Photograph the equipped rig in the arena while the settings panel is open.
-function renderTop(ctx, x, y, side) {
-  const view = cam.clone(), canvas = ren.domElement;
-  const { width, height } = canvas, crop = Math.min(width, height);
-  view.position.set(1.8, 3.2, 5.2);
-  view.lookAt(0, .66, 0);
-  view.fov = 2 * Math.atan(.34 * height / crop) * 180 / Math.PI;
-  view.updateProjectionMatrix();
-  ren.render(scene, view);
-  ctx.drawImage(canvas, (width - crop) / 2, (height - crop) / 2, crop, crop, x, y, side, side);
-  ren.render(scene, cam);
+function renderTop(ctx, x, y, side, build) {
+  if (build && mode !== 'panel') return;
+  try {
+    if (build && mode === 'panel') {
+      setRigs(build);
+      rigs[0].idle(.016, 0);
+      rigs[0].g.position.set(0, .02, 0);
+    }
+    const view = cam.clone(), canvas = ren.domElement;
+    const { width, height } = canvas, crop = Math.min(width, height);
+    view.position.set(1.8, 3.2, 5.2);
+    view.lookAt(0, .66, 0);
+    view.fov = 2 * Math.atan(.34 * height / crop) * 180 / Math.PI;
+    view.updateProjectionMatrix();
+    ren.render(scene, view);
+    ctx.drawImage(canvas, (width - crop) / 2, (height - crop) / 2, crop, crop, x, y, side, side);
+  } finally {
+    if (build) setRigs(me.build);
+    ren.render(scene, cam);
+  }
 }
 
 const RC = { cupStage: ON.cupStage, reduce, renderTop, highlight, challengeAim, watchChallenge, fresh: FRESH, get me() { return me; }, store, level, have, S, get foe() { return foe; }, get pts() { return pts; }, get F() { return F; }, get rigs() { return rigs; }, get show3() { return show3; }, get mode() { return mode; }, get clock() { return clock; }, get bowl() { return AR.bowl; }, get tune() { return tune; }, hall, sparks, audio, dress, stage, setHall, show, start, shop, bars, vib, strike, tint, wore, setMode: m => { mode = m; }, restage: () => stage(draft ? { ...me.build, [sel]: draft } : me.build), refit: () => { const r = rigs[0]; if (r && r.key !== JSON.stringify(me.build)) { const n = new Rig(me.build); n.a = r.a; r.drop(); rigs[0] = n; } }, fx: o => { if (o.flash) flash = Math.max(flash, o.flash); if (o.shake) shake = Math.max(shake, o.shake); }, light: (x, y, z, i) => { hitL.position.set(x, y, z); hitI = Math.max(hitI, i); }, ring: ringAt, home, top0, demo: it => R.demo(it), lock: k => LK.open(k), rivals, pickArena, netFight, get round() { return round; },
-  startLive: (r, p, n) => { start(r); if (p) { pts = [...p]; round = n || 1; } },
-  forfeit: (p, n, over, quiet) => { pts = [...p]; round = n; F = null; drawPts(); if (over) { mode = 'end'; Garage.complete(me, pts[0] >= 3, null); R.end(pts[0] >= 3, `${foe.name} left the match.`); } else if (!quiet || mode === 'wait' || mode === 'aim') brief(); } };
+  stopWatching, cupPractice, finishPractice,
+  startLive: (r, p, n) => {
+    start(r); pts = [...p]; round = n || 1;
+    if (round > 1) restoredBrief();
+  },
+  waitLive: () => { mode = 'wait'; F = null; drawPts(); show('hud'); },
+  forfeit: (p, n, over, quiet) => {
+    $('#big').classList.remove('go2');
+    pts = [...p]; round = n; F = null; rep = null;
+    fin.clearCaption(); drawPts(); audio.spin(0, 0); audio.spin(1, 0);
+    if (over) {
+      mode = 'end'; Garage.complete(me, pts[0] >= 3, null);
+      R.end(pts[0] >= 3, quiet ? 'Final score restored.' : `${foe.name} left the match.`);
+    } else restoredBrief();
+  } };
+function restoredBrief() {
+  $('#bh').textContent = 'Round ' + round;
+  $('#roundScore').textContent = `${me.name} ${pts[0]} – ${pts[1]} ${foe.name}`;
+  $('#obs').textContent = 'Score restored. Choose your next launch.';
+  $('#did').replaceChildren(); brief();
+}
 Builder.init(RC); Story.init(RC); Garage.init(RC); Maintenance.init(RC); R.init(RC); LK.init(RC); ON.init(RC); $('.fitRow').append($('#fins')); booted = true; wore();
 
 /* ---------- workshop ---------- */
-let draft = null, afterFit = null; function shop(s, a, after) { mode = 'shop'; afterFit = after || null; setHall(true); if (s) sel = s; draft = s && a && a !== me.build[s] ? a : null; setView(s ? 'part' : 'whole'); stage(draft ? { ...me.build, [sel]: draft } : me.build, true); audio.music('menu'); audio.crowd(0); top0(); drawShop(); R.fins(); show('shop'); if (!s) setTimeout(() => { if (mode === 'shop' && view === 'whole') setView('part'); }, 1500); }
+let draft = null, afterFit = null; function shop(s, a, after) { if (ON.live()) ON.leave(); mode = 'shop'; afterFit = after || null; setHall(true); if (s) sel = s; draft = s && a && a !== me.build[s] ? a : null; setView(s ? 'part' : 'whole'); stage(draft ? { ...me.build, [sel]: draft } : me.build, true); audio.music('menu'); audio.crowd(0); top0(); drawShop(); R.fins(); show('shop'); if (!s) setTimeout(() => { if (mode === 'shop' && view === 'whole') setView('part'); }, 1500); }
 let view = 'part', bench = null, benchId = 0, benchFor = {}; const setView = v => { view = v; hall.holo(v === 'part' ? 1 : 0); $('#vw').textContent = v === 'part' ? 'Whole top' : 'This part'; };
 click('#vw', () => setView(view === 'part' ? 'whole' : 'part'));
 function shopStats(build) {
@@ -605,7 +666,24 @@ click('#gf button', b => { me.set.gfx = b.dataset.g; store(); applySet(); settin
 /* ---------- loop ---------- */
 const lc = $('#lines'), lg = lc.getContext('2d');
 function drawLines() { const w = lc.width, h = lc.height; lg.setTransform(1, 0, 0, 1, 0, 0); lg.clearRect(0, 0, w, h); lg.translate(w / 2, h * .48); lg.fillStyle = '#f4fffb'; const R = Math.hypot(w, h) / 2; for (let i = 0; i < 46; i++) { const a = Math.random() * 6.283, d = .006 + Math.random() * .022, r = R * (.62 + Math.random() * .25); lg.beginPath(); lg.moveTo(Math.cos(a) * r, Math.sin(a) * r); lg.lineTo(Math.cos(a - d) * R * 1.1, Math.sin(a - d) * R * 1.1); lg.lineTo(Math.cos(a + d) * R * 1.1, Math.sin(a + d) * R * 1.1); lg.fill(); } }
-let lw = 0; function size() { ren.setPixelRatio(PR); ren.setSize(innerWidth, innerHeight, false); comp.setPixelRatio(PR); comp.setSize(innerWidth, innerHeight); bloom.resolution.set(innerWidth / 2, innerHeight / 2); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); lc.width = innerWidth >> 1; lc.height = innerHeight >> 1; } addEventListener('resize', size);
+let lw = 0, viewportKey = '', resizeJob = 0;
+function size() {
+  const w = innerWidth, h = innerHeight, next = [w, h, PR, bloomOn].join('/');
+  if (!w || !h || viewportKey === next) return;
+  viewportKey = next;
+  if (ren.getPixelRatio() !== PR) ren.setPixelRatio(PR);
+  ren.setSize(w, h, false);
+  // Safari sends several resize events during rotation and toolbar changes.
+  comp.setSize(bloomOn ? Math.round(w * PR) : 4, bloomOn ? Math.round(h * PR) : 4);
+  bloom.resolution.set(w / 2, h / 2);
+  cam.aspect = w / h; cam.updateProjectionMatrix(); lc.width = w >> 1; lc.height = h >> 1;
+}
+function resizeView() {
+  cancelAnimationFrame(resizeJob);
+  resizeJob = requestAnimationFrame(size);
+}
+addEventListener('resize', resizeView);
+addEventListener('pageshow', resizeView);
 let flashO = -1; const flashE = $('#flash'), gb = [1, 1], hudE = [0, 1].map(i => [$('#s' + i), $('#g' + i), $('#c' + i)]), hudV = [[], []], clkE = $('#clk'), setX = (i, j, v) => { v = Math.round(v * 500); if (hudV[i][j] !== v) { hudV[i][j] = v; hudE[i][j].style.transform = `scaleX(${v / 500})`; } }, popV = new T.Vector3();
 const lensPoint = new T.Vector3();
 let clearance = 0;
@@ -647,7 +725,7 @@ function frame(dt) { clock += dt; const port = cam.aspect < 1, far = port ? 1.5 
     else if (mode === 'end' && R.hero(dt, wp, wt, port)) k = 1 - Math.exp(-dt * (R.celebrating() ? 9 : 2.4));
     else if (F) { { const a = Math.atan2(F.tops[1].x - F.tops[0].x, F.tops[1].z - F.tops[0].z) + Math.PI / 2; let q = (a - orbit) % Math.PI; if (q > Math.PI / 2) q -= Math.PI; if (q < -Math.PI / 2) q += Math.PI; orbit += cl(q * .7, -.55, .55) * dt; } let x = 0, z = 0, n = 0; F.tops.forEach(s => { const q = s.alive || endT < 1 ? 1 : .3; x += s.x * q; z += s.z * q; n += q; }); x /= n; z /= n; const sp = Math.hypot(F.tops[0].x - F.tops[1].x, F.tops[0].z - F.tops[1].z), d = (port ? 6 + sp * .62 : 5.8 + sp * .78) * zoom * far * (F.over ? .85 : 1), el = port ? .56 : .34; wp.set(x * .6 + Math.sin(orbit) * d * Math.cos(el), .4 + d * Math.sin(el), z * .6 + Math.cos(orbit) * d * Math.cos(el)); wt.set(x * .85, port ? .1 : .25, z * .85); k = 1 - Math.exp(-dt * 4.4); }
     k = rip.view(wp, wt, k, port, dt);
-    if (!reduce && mode === 'fight' && F.over && !replayDone && F.winner === 0 && endT > .08) k = knockoutCamera(port, dt);
+    if (!reduce && mode === 'fight' && F?.over && !replayDone && F.winner === 0 && endT > .08) k = knockoutCamera(port, dt);
     if (Math.random() < dt * AR.zap && !flash) { flash = .6; const r = scene.userData.arena.userData.rods, q = r[Math.random() * r.length | 0]; strike([q[0] + 3, 15, q[2] - 2], [q[0], q[1] + .9, q[2]], .11); if (mode === 'fight' || mode === 'aim') audio.play('thunder', .35); } }
   mark.forEach((m, i) => { const r = rigs[i]; m.visible = !inHall && !!r && (mode === 'fight' || mode === 'aim' || mode === 'replay') && !r.dead; if (m.visible) { const q = Math.hypot(r.g.position.x, r.g.position.z); m.position.set(r.g.position.x, K.BOWL(q) - .86, r.g.position.z); const sl = .13 * q / 5.4; m.rotation.set(-r.g.position.z / (q || 1) * sl, 0, r.g.position.x / (q || 1) * sl); } });
   shock.tick(mode === 'replay' ? dt*.45 : Math.max(g, dt*.56));
@@ -696,7 +774,7 @@ async function warm() { const lt = $('#lt'); lt.textContent = 'Casting parts'; a
   lt.textContent = 'Lighting the arena'; await tick0(); await warmScenes(); }
 // The other parts are cast one at a time while the phone has nothing to do, never during a launch or a fight.
 const warmed = new Set();
-function castRest() { const q = []; for (const v of [.36, .56]) for (const a of P.FAM) for (const s of S.SLOTS) q.push([v, a, s]); const busy = () => ['aim', 'fight', 'replay', 'vs', 'opening'].includes(mode);
+function castRest() { const q = []; for (const v of [.36, .56]) for (const a of P.FAM) for (const s of S.SLOTS) q.push([v, a, s]); const busy = () => ['aim', 'fight', 'replay', 'vs', 'opening', 'four', 'wait'].includes(mode);
   const go = d => { if (!q.length) return; if (busy() || (d && d.timeRemaining && d.timeRemaining() < 8)) return later(); const [v, a, s] = q.shift(); K.setQuality(v); K.buildTop(W, a, { only: s }); later(); }, later = () => window.requestIdleCallback ? requestIdleCallback(go, { timeout: 1500 }) : setTimeout(go, 120); later(); }
 // Auto quality may turn bloom off. That never happens mid-fight: it waits for a quiet screen and compiles the direct path first.
 let wantFast = false; async function goFast() { if (!wantFast || !bloomOn || !['home', 'panel', 'shop', 'start', 'gift'].includes(mode)) return; wantFast = false; bloomOn = false; if (!warmed.has('direct')) await warmScenes(); size(); }
@@ -712,15 +790,15 @@ ready.then(async () => {
   mode = 'boot'; setRigs(me.build); wp.set(3, 2.2, 8); frame(.016);
   const cover = $('#load');
   cover.classList.add('rdy'); cover.setAttribute('role', 'button');
-  $('#lt').textContent = 'Tap to start';
+  const fast = me.started && ON.fastEntry();
+  $('#lt').textContent = fast ? (ON.hasCup() ? 'Resume cup' : 'Resume duel') : 'Tap to start';
   cover.onclick = () => {
     cover.onclick = cover.onkeydown = null;
     audio.init();
-    // Only the deterministic capture harness drives frames without the film.
-    if (window.__hold) next(); else opening(next);
+    if (fast || window.__hold) next(); else opening(next);
     cover.style.opacity = 0; cover.style.pointerEvents = 'none';
     setTimeout(() => cover.remove(), 700);
   };
   cover.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') cover.click(); };
   window.__g = { frame, T, cam, canvas: ren.domElement, get rigs() { return rigs; }, get show3() { return show3; }, stage, hall, dress, strike, setHall, setView, setSel: s => { sel = s; }, foe: i => { foe = P.RIVALS[i]; }, setRigs, S, P, set mode(m) { mode = m; }, set pull(v) { pull = v; }, get rep() { return rep; }, set flash(v) { flash = v; }, get gift() { return gift; }, get F() { return F; }, get mode() { return mode; }, get me() { return me; }, launch, start: i => start(P.RIVALS[i]), shop, home, aimUp, stats: () => ren.info.render.triangles };
-  if (!window.__hold) { let last = performance.now(); ren.setAnimationLoop(n => { const ms = n - last; last = n; if (document.hidden || mode === 'opening') return; frame(Math.min(.05, ms / 1000)); if (me.set.gfx === 'auto' && ms < 200 && mode !== 'boot') { fpsT += ms; if (++fpsN >= 90) { const a = fpsT / fpsN; if (a > 21) { if (PR > 1.5) PR = 1.5; else if (bloomOn) wantFast = true; else PR = Math.max(1, PR - .25); size(); } fpsN = fpsT = 0; } } if (wantFast) goFast(); }); } });
+  if (!window.__hold) { let last = performance.now(); ren.setAnimationLoop(n => { const ms = n - last; last = n; if (document.hidden || mode === 'opening' || (mode === 'panel' && ($('#friends.on .stormCup') || $('#stands')))) return; frame(Math.min(.05, ms / 1000)); if (me.set.gfx === 'auto' && ms < 200 && mode !== 'boot') { fpsT += ms; if (++fpsN >= 90) { const a = fpsT / fpsN; if (a > 21) { if (PR > 1.5) PR = 1.5; else if (bloomOn) wantFast = true; else PR = Math.max(1, PR - .25); size(); } fpsN = fpsT = 0; } } if (wantFast) goFast(); }); } });

@@ -66,3 +66,42 @@
  .cupChampion{grid-column:1/-1}.stormCup:has(.cupChampion){display:flex;flex-direction:column;align-items:stretch}
 }
 .cupWalkChoice{display:grid;gap:4px}.cupWalkChoice button:last-child{color:var(--mist)}
+
+/* Cup actions stay reachable above the bracket, including safe areas on iPhone. */
+.cupNext{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-left:4px solid var(--teal);background:linear-gradient(110deg,#12484f,#08292d)}
+.cupNext>div{flex:1 1 152px}
+.cupNext b{display:block;font:900 clamp(24px,6.6vw,34px)/1.07 var(--D);overflow-wrap:anywhere}
+.cupNext button{font:900 22px/1 var(--D);padding:6px 16px;flex:1 1 110px;min-height:46px}
+.cupNext .alt{flex-basis:100%}
+.stormCup :is(.cupWatch,.cupWalk,.cupNoShow),.cupWalkChoice button{min-height:44px}
+.stormCup .cupWatch{background:#12525b;color:var(--ink)}
+.stormCup .cupWalk{color:var(--mist)}
+#home.hasCup #gCup{background:var(--volt);color:var(--deep)}
+#home.hasCup #gCup b{color:var(--deep)}
+#home.hasCup #gCpu{background:var(--sea);color:var(--ink)}
+#home.hasCup #gCpu span{color:var(--mist)}
+#friends :is(input,select){font-size:16px}
+#friends #fren{overflow-wrap:anywhere}
+#friends:has(.stormCup){padding:0}
+#stands{position:fixed;inset:0;z-index:16;display:grid;align-content:center;justify-items:center;gap:20px;text-align:center;padding:calc(20px + var(--t)) calc(20px + var(--r)) calc(20px + var(--b)) calc(20px + var(--l));background:linear-gradient(#03191d77,#03191def),url(img/storm.webp) center/cover}
+#stands small{display:block;color:var(--teal);font:700 14px/1.3 Txt;letter-spacing:.08em;text-transform:uppercase}
+#stands strong{display:block;font:900 clamp(38px,9vw,66px)/1 var(--D);margin:10px 0;overflow-wrap:anywhere}
+#stands p{color:var(--volt);font-weight:700}
+#stands.playing{display:flex;justify-content:space-between;align-items:end;background:none;pointer-events:none;gap:4px;padding-block-end:calc(10px + var(--b))}
+#stands.playing button{pointer-events:auto;font-size:14px;min-height:44px}
+#stands.playing :is(strong,p){display:none}
+#stands.playing small{font-size:12px;padding:8px;background:#051e22e6}
+body:has(#stands.playing) #rep>span{display:none}
+body:has(#stands.playing) #rres{display:none}
+@media (orientation:landscape) and (max-height:600px) {
+ .stormCup:has(.cupNext){grid-template-rows:auto auto 1fr}
+ .cupNext{grid-column:1;gap:5px;padding:6px 9px}
+ .cupNext b{font-size:22px}
+ .stormCup:has(.cupNext) .cupBracket{grid-row:1/4}
+ .stormCup:has(.cupNext) .cupHero{min-height:76px;padding:6px}
+ .stormCup:has(.cupNext) .cupHero h2{font-size:28px}
+ .stormCup:has(.cupNext) .cupHero .cupTrophy{height:65px}
+ .cupActions button{min-height:46px}
+ .stormCup:has(.cupNext) .cupActions .go{order:-1}
+}
+@media (max-width:380px){.cupActions{gap:4px}.cupActions button{font-size:19px;padding:0 6px}}

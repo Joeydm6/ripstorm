@@ -5,7 +5,9 @@ import * as N from './net.js';
 import * as L from './looks.js';
 import * as Rewards from './reward.js';
 import { revealDraw } from './draw.js';
-import { cupView } from './cup.js';
+import { cupView, visibleCup } from './cup.js';
+import { followMatch } from './stands.js';
+import { finalEntrance, mountChampion } from './ceremony.js';
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const FIN = /^#[0-9a-f]{6}(\|#[0-9a-f]{6}(\|[0-9.]{1,4})?)?$/i;
 let c = null, R = null, T = null, signup = true, busy = false, err = '', wantRoom = null; // R: the room you are in
@@ -42,7 +44,7 @@ export function homeHook() {
   }
   if (Async.invited() && !$('#friends.on')) { open(); return; }
   if (wantRoom) { const id = wantRoom; wantRoom = null; history.replaceState(null, '', location.pathname); open(id); }
-  else if (initialCup) { initialCup = false; open(); if (N.who()) joinCup(T.id); }
+  else if (initialCup) { initialCup = false; if (!N.who() && !localStorage.getItem('ripstorm-code')) signup = false; open(); if (N.who()) joinCup(T.id); }
 }
 export function open(id) { c.setMode('panel'); c.show('friends'); err = ''; if (id && N.on() && N.who()) join(id); else { if (id) wantRoom = id; draw(); } }
 export function host() {
@@ -94,12 +96,48 @@ function draw() { const el = $('#fren'), me = c.me, who = N.who(), code = localS
   $('#fShare').onclick = async () => { const d = { title: 'Ripstorm', text: R.cup ? 'Your Ripstorm tournament match is ready.' : `Fight me in Ripstorm. Room ${R.id}.`, url }; try { if (navigator.share) await navigator.share(d); else { await navigator.clipboard.writeText(url); toast('Link copied'); } } catch { } };
   $('#fLeave').onclick = () => { leave(); draw(); }; }
 
-function drawCup(el) { const d = T.data, share = `${location.origin}${location.pathname}#cup-${T.id}`;
-  if (!d) { el.innerHTML = '<p class="dim">Reading the bracket…</p>'; return; }
-  revealDraw(T.id, d, c);
+function drawCup(el) { const d = T.data && visibleCup(T.data, T.viewed), share = `${location.origin}${location.pathname}#cup-${T.id}`;
+  if (!d) {
+    el.innerHTML = T.retry ? '<p class="err">Could not load your cup.</p><button class="go" id="retryCup">Try again</button>' : '<p class="dim">Reading the bracket…</p>';
+    if (T.retry) $('#retryCup').onclick = () => { T.retry = false; draw(); joinCup(T.id); };
+    return;
+  }
+  const final = d.matches.find(m => m.round === Math.log2(d.bracket));
+  if (!final) revealDraw(T.id, d, c);
+  const oldLeft = el.querySelector('.cupRounds')?.scrollLeft || 0;
   const mine = d.matches.find(m => m.room && !m.winner && (m.a?.id === d.you || m.b?.id === d.you));
   el.innerHTML = `${cupView(T.id, d)}<button class="alt" id="cBack">Close bracket</button><p class="err">${esc(err)}</p>`;
   const cup = T;
+  cup.visible = JSON.stringify(d);
+  const scroll = el.querySelector('.cupRounds');
+  if (scroll) {
+    const active = mine?.round ?? final?.round ?? d.matches.find(m => !m.winner)?.round;
+    const target = active && scroll.children[active - 1];
+    if (target && active !== cup.focus) {
+      scroll.scrollLeft = target.offsetLeft - scroll.firstElementChild.offsetLeft;
+      $('#friends .p').scrollTop = 0;
+    } else scroll.scrollLeft = oldLeft;
+    cup.focus = active;
+  }
+  if (final?.a && final.b && !final.winner && !final.played && !cup.intro) {
+    cup.intro = true;
+    const defending = d.seats.find(p => p.defending);
+    finalEntrance({ ...d, defending, finalAt: d.finalAt > Date.now() ? d.finalAt : Date.now() + 3300 }, c);
+  }
+  if (d.champion) mountChampion(el.querySelector('.stormCup'), d, c);
+  if ($('#cPractice')) $('#cPractice').onclick = () => {
+    clearTimeout(poll);
+    cup.practising = true;
+    c.cupPractice(() => {
+      cup.practising = false; clearTimeout(poll);
+      if (T !== cup) return;
+      draw(); refreshCup();
+    });
+    poll = setTimeout(refreshCup, 1200);
+  };
+  if ($('#cReveal')) $('#cReveal').onclick = () => {
+    cup.viewed ||= new Set(); cup.viewed.add(final.round + '/' + final.slot); draw();
+  };
   async function change(request) {
     if (cup.pending) return;
     cup.pending = true;
@@ -124,7 +162,7 @@ function drawCup(el) { const d = T.data, share = `${location.origin}${location.p
     button.onclick = () => change(() => N.attendance(cup.id, id, !absent));
     seat.append(button);
   });
-  if (d.started && d.isHost) d.matches.filter(m => !m.winner && m.a && m.b).forEach(m => {
+  if (d.started && d.isHost) d.matches.filter(m => !m.winner && !m.played && m.a && m.b).forEach(m => {
     const node = el.querySelector(`.cupMatch[data-round="${m.round}"][data-slot="${m.slot}"]`);
     const button = document.createElement('button');
     button.className = 'alt cupWalk'; button.textContent = 'No show';
@@ -172,15 +210,14 @@ function drawCup(el) { const d = T.data, share = `${location.origin}${location.p
     $('#friends .p').scrollTop = 0;
   }
   $('#cShare').onclick = async () => { try { if (navigator.share) await navigator.share({ title: 'Ripstorm tournament', text: d.started ? 'Return to the Ripstorm bracket.' : `Join my ${d.size || 8}-player Ripstorm tournament. Code ${T.id}.`, url: share }); else { await navigator.clipboard.writeText(share); toast('Tournament link copied'); } } catch { } };
-  el.querySelectorAll('[data-watch]').forEach(b => b.onclick = async () => {
-    const cup = T;
+  el.querySelectorAll('[data-watch]').forEach(b => b.onclick = () => {
+    const match = d.matches.find(m => m.round === +b.dataset.watch && m.slot === +b.dataset.slot);
+    if (!match || R || !$('#friends.on') || T !== cup) return;
     clearTimeout(poll);
-    b.disabled = true;
-    try {
-      const replay = await N.watch(cup.id, b.dataset.watch, b.dataset.slot);
-      if (T !== cup || R || !$('#friends.on')) return;
-      c.watchChallenge(replay, () => { c.setMode('panel'); c.show('friends'); draw(); });
-    } catch (x) { if (T === cup && !R) { toast(x.message); draw(); } }
+    followMatch(cup, match, c, () => {
+      if (T !== cup) return;
+      draw(); refreshCup();
+    });
   });
   const play = $('#cPlay'); if (mine && play) play.onclick = () => join(mine.room, false, T.id);
   if (d.canStart) $('#cStart').onclick = () => {
@@ -189,25 +226,50 @@ function drawCup(el) { const d = T.data, share = `${location.origin}${location.p
       change(() => N.startTournament(cup.id));
   };
   $('#cBack').onclick = () => { clearTimeout(poll); T = null; history.replaceState(null, '', location.pathname); draw(); };
-  clearTimeout(poll); if (!d.champion) poll = setTimeout(refreshCup, 3500); }
+  clearTimeout(poll);
+  if (!d.champion && !final?.showResult) poll = setTimeout(refreshCup, d.started ? 1700 : 2800);
+}
+function cupActive(cup) {
+  return T === cup && !R && !cup.pending && (cup.practising || $('#friends.on'));
+}
 async function refreshCup() {
   const cup = T;
-  if (!cup || R || !$('#friends').classList.contains('on')) return;
+  if (!cup || !cupActive(cup) || cup.checking || !cup.data) return;
   const previous = cup.data;
+  cup.checking = true;
   try {
+    if (document.hidden) return;
     const data = await N.tournament(cup.id);
-    if (T !== cup || R || !$('#friends.on') || cup.pending || previous !== cup.data) return;
-    if (!document.querySelector('.cupWalkChoice') && (err || JSON.stringify(data) !== JSON.stringify(previous))) {
-      const scroll = $('.cupRounds')?.scrollLeft || 0;
-      cup.data = data; err = ''; draw();
-      if (scroll && $('.cupRounds')) $('.cupRounds').scrollLeft = scroll;
-      return;
+    if (!cupActive(cup) || previous !== cup.data || document.querySelector('.cupWalkChoice')) return;
+    const visible = visibleCup(data, cup.viewed);
+    cup.data = data; err = '';
+    if (cup.practising) {
+      if (visible.matches.some(m => m.room || m.round === Math.log2(data.bracket))) {
+        c.finishPractice(); toast('Your cup is ready');
+      }
+    } else if (cup.visible !== JSON.stringify(visible)) draw();
+  } catch (x) {
+    if (cupActive(cup) && !err) { err = 'Reconnecting to your cup…'; toast(err); }
+    if (!N.who() && cupActive(cup)) {
+      if (cup.practising) c.finishPractice();
+      signup = false; draw();
     }
-  } catch (x) { if (T === cup && !R) toast(x.message); }
-  if (T === cup && !R && !cup.pending && $('#friends.on')) {
-    clearTimeout(poll); poll = setTimeout(refreshCup, 3500);
+  } finally {
+    cup.checking = false;
+    if (cupActive(cup) && N.who()) {
+      clearTimeout(poll);
+      const d = visibleCup(cup.data, cup.viewed);
+      if (cup.visible !== JSON.stringify(d) || (!d.champion && !d.matches.some(m => m.showResult))) poll = setTimeout(refreshCup, d.started ? 1700 : 2800);
+    }
   }
 }
+function wakeCup() {
+  if (document.hidden || !T || R || !N.who()) return;
+  if (T.retry && $('#friends.on')) joinCup(T.id);
+  else if (!T.data?.champion) refreshCup();
+}
+document.addEventListener('visibilitychange', wakeCup);
+addEventListener('online', wakeCup);
 
 /* ---------- cloud save ---------- */
 // Prefer newer edits at equal XP, including a change of build without another match.
@@ -251,50 +313,208 @@ export const saved = me => {
 };
 
 /* ---------- the room ---------- */
-function join(id, host, cup = '') { leave(); err = ''; R = { id, cup, seat: -1, seats: [null, null], playing: false, state: host ? 'Send the link to start' : 'Connecting', mine: null, again: false };
-  clearTimeout(poll); history.replaceState(null, '', location.pathname + (cup ? '#cup-' + cup : '')); draw();
-  const look = () => { const b = c.me.build; return { fin: b.fin, aura: b.aura, trail: b.trail }; };
-  R.sock = N.room(id, () => ({ build: slots(c.me.build), top: c.me.top, title: L.get(L.state(c.me).on.title)?.n || '', look: look(), arena: cup ? 'platform' : (c.me.arena || 'platform') }), msg, cup); }
+const roomKey = 'ripstorm-active-room';
+function lastRoom() {
+  try {
+    const s = JSON.parse(sessionStorage.getItem(roomKey));
+    if (s && s.name === N.who()?.name && Date.now() - s.at < 2 * 3600000) return s;
+  } catch { }
+}
+export function roundReady() { remember(); }
+function remember() {
+  if (!R?.playing || R.finished) return;
+  try {
+    sessionStorage.setItem(roomKey, JSON.stringify({ name: N.who()?.name, id: R.id, cup: R.cup,
+      pairing: R.pairing, round: c.round, pending: R.pending, at: Date.now() }));
+  } catch { }
+}
+addEventListener('pagehide', remember);
+export function finished() {
+  if (!R) return;
+  R.finished = true;
+  try { sessionStorage.removeItem(roomKey); } catch { }
+}
+export function fastEntry() { return !!N.who() && !!(initialCup || wantRoom); }
+function join(id, host, cup = '') {
+  const prior = lastRoom();
+  leave(); err = '';
+  R = { id, cup, seat: -1, seats: [null, null], playing: false, state: host ? 'Send the link to start' : 'Connecting', pending: null, again: false };
+  const pairing = cup && T?.data?.matches.find(m => m.room === id);
+  if (pairing) R.pairing = [pairing.round, pairing.slot];
+  if (prior?.id === id && prior.cup === cup) {
+    R.restore = prior.round;
+    if (prior.pending?.t === 'rip' && prior.pending.round === prior.round) R.pending = prior.pending;
+  }
+  clearTimeout(poll);
+  history.replaceState(null, '', location.pathname + (cup ? '#cup-' + cup : '#room-' + id));
+  draw();
+  const here = R;
+  const { fin, aura, trail } = c.me.build;
+  const hello = { build: slots(c.me.build), top: c.me.top, title: L.get(L.state(c.me).on.title)?.n || '', look: { fin, aura, trail }, arena: cup ? 'platform' : (c.me.arena || 'platform') };
+  R.sock = N.room(id, () => {
+    const current = here.playing ? c.round : here.restore;
+    return current && !here.finished ? { ...hello, resumeRound: current - 1 } : hello;
+  }, m => { if (R === here) msg(m); }, cup);
+}
 const slots = b => Object.fromEntries(['kern', 'slagring', 'frame', 'schijf', 'hoogtestuk', 'punt'].map(s => [s, b[s]]));
-export function leave() { Rewards.setLiveAward(null); if (!R) return; R.sock?.close(); R = null; wait(null); }
+export function leave() {
+  Rewards.setLiveAward(null);
+  if (!R) return;
+  finished(); clearTimeout(R.fallback); R.sock?.close(); R = null; wait(null);
+  if (location.hash.startsWith('#room-')) history.replaceState(null, '', location.pathname);
+}
 function foeOf(p) { const lk = p.look || {}, b = { ...p.build }; if (typeof lk.fin === 'string' && FIN.test(lk.fin)) b.fin = lk.fin; if (L.get(lk.aura)?.k === 'aura') b.aura = lk.aura; if (L.get(lk.trail)?.k === 'trail') b.trail = lk.trail;
   return { id: 'live', name: p.name, top: p.top || 'Top', build: b, skill: .6, line: 'Your friend, live.', title: p.title || '' }; }
-function msg(m) { if (!R) return; const other = () => R.seats[1 - R.seat];
-  if (m.t === 'open') { err = ''; if (R.playing) toast('Connected'); }
-  else if (m.t === 'room') { const ended = m.over && c.mode === 'end'; if (m.award) Rewards.setLiveAward(m.award); R.seat = m.you; R.seats = m.seats.map((p, i) => p && { ...R.seats[i], ...p }); R.arena = m.arena || 'platform'; R.resume = m;
-    if (R.playing && m.round !== c.round && !ended) { R.mine = null; wait(null); c.forfeit(R.seat ? [m.pts[1], m.pts[0]] : m.pts, m.round, m.over, true); } maybeStart(); if (!R?.playing) draw(); }
-  else if (m.t === 'seats') { R.seats = m.seats; R.arena = m.arena || R.arena || 'platform'; maybeStart(); if (!R?.playing) draw(); }
-  else if (m.t === 'ripped') { if (m.i !== R.seat) { R.theirs = true; if (R.mine) wait(`Waiting for ${other().name}`); else toast(`${other().name} has ripped`); } }
-  else if (m.t === 'fight') { if (m.over && m.award) Rewards.setLiveAward(m.award); const l = R.mine; R.mine = null; R.theirs = false; wait(null); if (!l) return; m.seat = R.seat; c.netFight(m, l); }
-  else if (m.t === 'left') { if (m.i !== R.seat) toast(`${other()?.name || 'Your friend'} lost connection. 30 seconds to come back.`, 4000); }
-  else if (m.t === 'back') { if (m.i !== R.seat) toast(`${other()?.name} is back`); }
-  else if (m.t === 'forfeit') { if (m.over && m.award) Rewards.setLiveAward(m.award); R.mine = null; wait(null); const p = R.seat ? [m.pts[1], m.pts[0]] : m.pts; toast(`${other()?.name} did not come back. Round to you.`, 3500); c.forfeit(p, m.round, m.over); }
+function localScore(pts) { return R.seat ? [pts[1], pts[0]] : pts; }
+function restoreScore(m) {
+  clearTimeout(R.fallback); R.recover = null; R.pending = null; wait(null);
+  c.forfeit(localScore(m.pts), m.round, m.over, m.t !== 'forfeit');
+  if (m.over) finished();
+  else remember();
+}
+function snapshot(m) {
+  const wasPlaying = R.playing;
+  R.connected = true; err = '';
+  R.seat = m.you;
+  R.seats = m.seats.map((p, i) => p && { ...R.seats[i], ...p });
+  R.arena = m.arena || 'platform'; R.resume = m;
+  R.theirs = !!m.ripped?.[1 - R.seat];
+  if (m.award) Rewards.setLiveAward(m.award);
+  if (!wasPlaying) maybeStart();
+  if (!R) return;
+  if (!R.playing) { R.state = 'Connected'; draw(); return; }
+  if (R.finished) {
+    if (R.again && m.over) R.sock.send({ t: 'again' });
+    else if (!m.over) msg({ t: 'rematch' });
+    return;
+  }
+  // The server advances when both launches lock. A phone still playing the
+  // previous track owns a complete local copy, even while offline.
+  if (['fight', 'replay'].includes(c.mode) && m.round === c.round + 1) return;
+  if (m.round !== c.round) {
+    if (m.round === c.round + 1 && (R.pending || R.restore || c.mode === 'wait')) {
+      const current = R;
+      clearTimeout(R.fallback); R.recover = m;
+      wait('Restoring round');
+      R.fallback = setTimeout(() => { if (R === current && R.recover === m) restoreScore(m); }, 2200);
+    } else restoreScore(m);
+    return;
+  }
+  R.restore = null;
+  if (m.ripped?.[R.seat]) {
+    c.waitLive(); wait('Launch locked', 'Waiting for your rival');
+  } else if (R.pending?.round === m.round) {
+    c.waitLive();
+    sendLaunch();
+  } else if (c.mode === 'wait') restoreScore(m);
+  else if (wasPlaying) toast('Connected');
+}
+function playback(m) {
+  if (!R.playing || R.finished || c.round !== m.round || ['fight','replay'].includes(c.mode)) return;
+  if (m.award) Rewards.setLiveAward(m.award);
+  clearTimeout(R.fallback); R.recover = R.restore = R.pending = null;
+  R.theirs = false; wait(null); $('#ntoast').classList.remove('on');
+  const launch = { ...m.entries[R.seat].launch };
+  if (R.seat) launch.pos = -launch.pos;
+  c.netFight({ ...m, seat: R.seat }, launch);
+}
+function msg(m) {
+  const other = () => R.seats[1 - R.seat];
+  if (m.t === 'room') snapshot(m);
+  else if (m.t === 'seats') {
+    R.seats = m.seats; R.arena = m.arena || R.arena;
+    if (R.connected) maybeStart();
+    if (R && !R.playing) draw();
+  }
+  else if (m.t === 'ripped' && m.i !== R.seat) {
+    R.theirs = true;
+    if (R.pending) wait('Here it comes');
+    else if (!['fight','replay','end','reveal'].includes(c.mode)) toast(other().name + ' has ripped');
+  }
+  else if (m.t === 'fight') playback(m);
+  else if (m.t === 'resume' && R.recover && m.round === c.round) playback({ ...m.fight, round: m.round, pts: m.pts, over: m.over, before: localScore(m.before || [0,0]) });
+  else if (m.t === 'left' && !R.finished && m.i !== R.seat) toast((other()?.name || 'Your friend') + ' lost connection. 30 seconds to come back.', 4000);
+  else if (m.t === 'back' && !R.finished && m.i !== R.seat) toast(other()?.name + ' is back');
+  else if (m.t === 'forfeit' && !R.finished && m.round > c.round) {
+    if (m.award) Rewards.setLiveAward(m.award);
+    toast(other()?.name + ' did not come back. Round to you.', 3500); restoreScore(m);
+  }
   else if (m.t === 'award' && m.award) Rewards.setLiveAward(m.award);
-  else if (m.t === 'again') { if (m.i !== R.seat) toast(`${other()?.name} wants a rematch`, 3000); }
-  else if (m.t === 'rematch') { Rewards.setLiveAward(null); R.again = false; wait(null); c.startLive(R.foe); }
+  else if (m.t === 'again' && m.i !== R.seat) toast(other()?.name + ' wants a rematch', 3000);
+  else if (m.t === 'rematch') {
+    Rewards.setLiveAward(null); R.again = R.finished = R.theirs = false;
+    R.pending = null; wait(null); c.startLive(R.foe, [0, 0], 1); remember();
+  }
   else if (m.t === 'walkover' && R.cup) {
-    leave(); open(); toast('Walkover recorded. Updating the bracket.');
-    clearTimeout(poll); poll = setTimeout(refreshCup, 350);
+    leave(); open(); toast('Walkover recorded. Updating the bracket.'); refreshCup();
   }
-  else if (m.t === 'retry') { if (R.playing) toast('Reconnecting', 1500); else { R.state = 'Reconnecting'; draw(); } }
-  else if (m.t === 'lost') { err = m.never ? 'That room is full or does not exist.' : 'Connection lost.'; const was = R.playing; leave(); if (was) { toast(err, 4000); c.home(); } else draw(); }
-  else if (m.t === 'error') err = m.error; }
-function maybeStart() { const s = R.seats; if (R.playing || R.seat < 0 || !s[0]?.build || !s[1]?.build) return; R.playing = true; R.foe = { ...foeOf(s[1 - R.seat]), arena: R.arena || 'platform' };
-  if (R.resume?.over) {
-    leave(); err = 'This match has ended. Create a room for a new duel.'; draw(); return;
+  else if (m.t === 'retry') {
+    R.connected = false;
+    if (R.playing && !R.finished) {
+      if (c.mode === 'wait') wait('Reconnecting', 'Keeping your launch');
+      else toast('Reconnecting', 2400);
+    } else if (!R.playing) { R.state = 'Reconnecting'; draw(); }
   }
-  const r = R.resume, pts = r && r.pts ? (R.seat ? [r.pts[1], r.pts[0]] : r.pts) : [0, 0]; c.startLive(R.foe, pts, r?.round || 1); }
-
-// the game calls this instead of starting a local fight
-export function rip(l, round, tune) { if (!R) return; R.mine = l; R.sock.send({ t: 'rip', round, launch: { power: l.power, straight: l.straight, pos: R.seat ? -l.pos : l.pos, tilt: l.tilt }, tune }); wait(R.theirs ? 'Here it comes' : `Waiting for ${R.seats[1 - R.seat]?.name || 'your friend'}`, R.theirs ? '' : 'They rip, then you both watch'); }
-export function again() { if (!R || R.cup) { if (R?.cup) { leave(); open(); refreshCup(); } return; } R.again = true; R.sock.send({ t: 'again' }); toast(`Asked ${R.foe?.name} for a rematch`, 2500); }
+  else if (m.t === 'lost') {
+    if (R.finished || (c.F?.net?.m?.over && ['fight','replay'].includes(c.mode))) {
+      R.dropped = true; return;
+    }
+    const reason = m.never ? 'Room unavailable. Check the code or connection.' : 'Connection lost. Rejoin to continue.';
+    const cup = R.cup, id = R.id;
+    leave(); c.home(); toast(reason, 4000);
+    if (cup) { open(); refreshCup(); }
+    else { open(); const input = $('#fJoin input'); if (input) input.value = id; }
+  }
+  else if (m.t === 'error') { toast(m.error); err = m.error; }
+}
+function maybeStart() {
+  const s = R.seats;
+  if (R.playing || R.seat < 0 || !s[0]?.build || !s[1]?.build) return;
+  const r = R.resume;
+  if (r.over && R.restore !== r.round - 1) {
+    leave(); err = 'This match has ended.'; draw(); if (T) refreshCup(); return;
+  }
+  R.playing = true;
+  R.foe = { ...foeOf(s[1 - R.seat]), arena: R.arena || 'platform' };
+  const n = R.restore && R.restore === r.round - 1 ? R.restore : r.round;
+  c.startLive(R.foe, localScore(r.pts), n); remember();
+}
+function sendLaunch() {
+  if (!R.connected || !R.sock.send(R.pending)) wait('Reconnecting', 'Keeping your launch');
+  else wait(R.theirs ? 'Here it comes' : 'Waiting for ' + R.foe.name, R.theirs ? '' : 'They rip, then you both watch');
+}
+export function rip(l, round, tune) {
+  if (!R || R.pending || R.finished) return;
+  R.pending = { t: 'rip', round, launch: { ...l, pos: R.seat ? -l.pos : l.pos }, tune: { ...tune } };
+  remember(); sendLaunch();
+}
+export function again() {
+  if (!R || R.cup) { if (R?.cup) { leave(); open(); refreshCup(); } return; }
+  if (R.dropped) { leave(); open(); toast('Create a room for your next duel.'); return; }
+  R.again = true; R.sock.send({ t: 'again' }); toast('Asked ' + R.foe.name + ' for a rematch', 2500);
+}
 
 async function joinCup(id) {
   try {
     const data = await N.joinTournament(id, c.me);
     T = { id, data }; err = '';
+    const prior = lastRoom();
+    if (prior?.cup === id && $('#friends.on')) {
+      // A locked deciding launch already removed the room from the bracket.
+      // The room still authorizes its two players during the replay window.
+      const match = data.matches.find(m => m.room === prior.id || (
+        m.round === prior.pairing?.[0] && m.slot === prior.pairing?.[1] &&
+        (m.a?.id === data.you || m.b?.id === data.you) && m.winner && !m.noShow &&
+        Date.now() - m.finishedAt < 120000 && m.played === prior.round));
+      if (match) { match.room = prior.id; join(prior.id, false, id); return; }
+    }
     history.replaceState(null, '', location.pathname + '#cup-' + id);
-  } catch (x) { err = x.message; T = null; history.replaceState(null, '', location.pathname); }
+  } catch (x) {
+    err = x.message;
+    if (x.status === 403 || x.status === 404 || x.status === 409) {
+      T = null; history.replaceState(null, '', location.pathname);
+    } else if (T) T.retry = true;
+  }
   if ($('#friends').classList.contains('on')) draw();
 }
 

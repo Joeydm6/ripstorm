@@ -174,6 +174,12 @@ export const audio = { ctx: null, buf: {}, vol: { music: .7, sfx: .9 }, want: 'm
     h.p?.pan.setTargetAtTime(Math.max(-.55, Math.min(.55, x / 10)), t, .065);
   }
 };
-document.addEventListener('visibilitychange', () => { if (audio.ctx) document.hidden ? audio.ctx.suspend() : audio.ctx.resume(); });
+function syncAudio() {
+  if (!audio.ctx || !audio.wake) return;
+  if (document.hidden) audio.ctx.suspend()?.catch(() => {});
+  else if (audio.ctx.state !== 'running') audio.ctx.resume()?.catch(() => {});
+}
+document.addEventListener('visibilitychange', syncAudio);
+addEventListener('pageshow', syncAudio);
 // iPhone unlocks sound only inside a tap, so every kind of first touch counts
 for (const e of ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown']) addEventListener(e, () => audio.init(), { capture: true });
