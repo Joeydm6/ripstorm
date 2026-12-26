@@ -15,8 +15,9 @@ async function call(path, body, method = body ? 'POST' : 'GET') {
 export async function signUp(code, name, pass) { const j = await call('/signup', { code, name, pass }); keep({ token: j.token, name: j.name }); return j; }
 export async function signIn(name, pass) { const j = await call('/signin', { name, pass }); keep({ token: j.token, name: j.name }); return j; }
 export const signOut = () => { flush(); keep(null); };
-export const createTournament = () => call('/tournament', {});
+export const createTournament = size => call('/tournament', { size });
 export const joinTournament = id => call(`/tournament/${id}/join`, {});
+export const startTournament = id => call(`/tournament/${id}/start`, {});
 export const tournament = id => call(`/tournament/${id}`);
 export const tournamentRoom = id => call(`/tournament/${id}/room`, {});
 

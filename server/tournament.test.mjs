@@ -19,3 +19,18 @@ function fight(room, a, b) { return new Promise(async (res, rej) => { const open
 for (let round = 1; round <= 3; round++) { state = await get(`/tournament/${cup.id}`, players[0].token); const matches = state.matches.filter(m => m.round === round && !m.winner); for (const m of matches) { const a = players.find(p => p.name === m.a.name), b = players.find(p => p.name === m.b.name); const own = await get(`/tournament/${cup.id}`, a.token), mine = own.matches.find(x => x.round === round && x.slot === m.slot); ok(mine.room, `round ${round} match ${m.slot + 1} is private but available to its players`); const out = await fight(mine.room, a, b); ok(out.over, `round ${round} match ${m.slot + 1} completed through the live server`); }
   await new Promise(resolve => setTimeout(resolve, 80)); }
 state = await get(`/tournament/${cup.id}`, players[0].token); ok(state.champion && state.matches.find(m => m.round === 3)?.winner, 'eight-player tournament finished with a champion');
+
+async function flexible(size) {
+  const crew = [];
+  for (let i = 0; i < size; i++) { const code = `flex${size}${suffix}${i}`; await post('/dev/invite', { code }); const p = await post('/signup', { code, name: `Flex${size}${suffix}${i}`, pass: 'secret1' }); crew.push(p); }
+  const made = await post('/tournament', { size }, crew[0].token);
+  for (const p of crew.slice(1)) await post(`/tournament/${made.id}/join`, {}, p.token);
+  const bracket = await get(`/tournament/${made.id}`, crew[0].token), base = 2 ** Math.ceil(Math.log2(size));
+  ok(bracket.started && bracket.size === size && bracket.matches.filter(m => m.round === 1).length === base / 2, `${size}-player bracket draws`);
+  ok(bracket.matches.some(m => m.bye) === (size !== base), `${size}-player bracket assigns byes when needed`);
+}
+for (const size of [3, 5, 6, 10]) await flexible(size);
+const manual = await post('/tournament', { size: 10 }, players[0].token);
+await post(`/tournament/${manual.id}/join`, {}, players[1].token); await post(`/tournament/${manual.id}/join`, {}, players[2].token);
+const before = await get(`/tournament/${manual.id}`, players[0].token); ok(before.canStart && !before.started, 'host can start a partial bracket at three players');
+const after = await post(`/tournament/${manual.id}/start`, {}, players[0].token); ok(after.started && after.matches.length, 'host starts the partial bracket');

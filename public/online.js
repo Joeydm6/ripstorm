@@ -8,7 +8,7 @@ let c = null, R = null, T = null, signup = true, busy = false, err = '', wantRoo
 
 let poll, initialCup = false;
 export const inCup = () => !!R?.cup;
-export const hint = () => T ? 'Return to bracket' : !N.who() && c.me.gift ? 'Create account & play' : 'Duel or 8-player cup';
+export const hint = () => T ? 'Return to bracket' : !N.who() && c.me.gift ? 'Create account & play' : 'Duel or tournament';
 export function init(ctx) { c = ctx;
   $('#friends .back').onclick = () => {
     clearTimeout(poll); wantRoom = null; leave(); c.home();
@@ -42,11 +42,11 @@ function draw() { const el = $('#fren'), me = c.me, who = N.who(), code = localS
   if (T && !R) { drawCup(el); return; }
   if (!R) { el.innerHTML = `<p class="who2">Signed in as <b>${esc(who.name)}</b> <button class="lnk" id="fOut">Sign out</button></p>
     <button class="go" id="fNew">Create a room</button><p class="dim">You get a link to send. Your friend opens it, and the fight starts when you are both in.</p>
-    <form id="fJoin" class="join"><input name="id" maxlength="5" placeholder="Room code" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Room code"><button class="alt">Join</button></form><button class="alt" id="fCup">Start an 8-player tournament</button><form id="fCupJoin" class="join"><input name="id" maxlength="5" placeholder="Tournament code" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Tournament code"><button class="alt">Enter</button></form><p class="err">${esc(err)}</p>`;
+    <form id="fJoin" class="join"><input name="id" maxlength="5" placeholder="Room code" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Room code"><button class="alt">Join</button></form><label class="cupSize">Tournament players<select id="fCupSize" aria-label="Tournament players">${Array.from({ length: 8 }, (_, i) => i + 3).map(n => `<option value="${n}" ${n === 8 ? 'selected' : ''}>${n}</option>`).join('')}</select></label><button class="alt" id="fCup">Start tournament</button><form id="fCupJoin" class="join"><input name="id" maxlength="5" placeholder="Tournament code" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Tournament code"><button class="alt">Enter</button></form><p class="err">${esc(err)}</p>`;
     records(el, who);
     $('#fOut').onclick = () => { N.signOut(); draw(); }; $('#fNew').onclick = () => { c.pickArena(() => join(N.code(), true)); };
     $('#fJoin').onsubmit = e => { e.preventDefault(); const id = String(new FormData(e.target).get('id')).toUpperCase().replace(/[^A-Z0-9]/g, ''); if (id.length === 5) join(id); };
-    $('#fCup').onclick = async () => { if (busy) return; busy = true; $('#fCup').disabled = true; try { const j = await N.createTournament(); T = { id: j.id, data: j }; history.replaceState(null, '', `${location.pathname}#cup-${j.id}`); } catch (x) { err = x.message; } busy = false; draw(); };
+    $('#fCup').onclick = async () => { if (busy) return; busy = true; $('#fCup').disabled = true; try { const j = await N.createTournament(+$('#fCupSize').value); T = { id: j.id, data: j }; history.replaceState(null, '', `${location.pathname}#cup-${j.id}`); } catch (x) { err = x.message; } busy = false; draw(); };
     $('#fCupJoin').onsubmit = async e => { e.preventDefault(); const id = String(new FormData(e.target).get('id')).toUpperCase().replace(/[^A-Z0-9]/g, ''); if (id.length !== 5) return; try { T = { id, data: await N.joinTournament(id) }; history.replaceState(null, '', `${location.pathname}#cup-${id}`); } catch (x) { err = x.message; } draw(); };
     return; }
   const s = R.seats, mine = s[R.seat], his = s[1 - R.seat], url = location.origin + location.pathname + (R.cup ? '#cup-' + R.cup : '#room-' + R.id);
@@ -58,15 +58,17 @@ function draw() { const el = $('#fren'), me = c.me, who = N.who(), code = localS
 
 function drawCup(el) { const d = T.data, share = `${location.origin}${location.pathname}#cup-${T.id}`;
   if (!d) { el.innerHTML = '<p class="dim">Reading the bracket…</p>'; return; }
-  const seats = Array.from({length:8}, (_, i) => {
+  const seats = Array.from({length:d.size || 8}, (_, i) => {
     const p = d.seats[i];
     return `<li class="${p ? 'ready' : 'vacant'}"><small>0${i+1}</small><b>${p ? esc(p.name) : 'Open seat'}</b></li>`;
   }).join('');
-  const lines = d.matches.map(m => `<li class="cm r${m.round}${m.room ? ' mine' : ''}"><small>${m.round === 1 ? 'Quarterfinal' : m.round === 2 ? 'Semifinal' : 'Final'}</small><b>${esc(m.a?.name || '—')} <i>vs</i> ${esc(m.b?.name || '—')}</b><span>${m.winner ? `${esc(m.winner.name)} ${m.round === 3 ? 'wins the cup' : 'advances'}` : m.room ? 'Ready to rip' : 'Waiting for result'}</span></li>`).join('');
+  const lastRound = Math.max(1, ...d.matches.map(m => m.round)), roundName = m => m.round === lastRound ? 'Final' : m.round === lastRound - 1 ? 'Semifinal' : `Round ${m.round}`;
+  const lines = d.matches.map(m => `<li class="cm r${m.round}${m.room ? ' mine' : ''}"><small>${roundName(m)}</small><b>${esc(m.a?.name || '—')} <i>vs</i> ${esc(m.b?.name || '—')}</b><span>${m.winner ? `${esc(m.winner.name)} ${m.round === lastRound ? 'wins the cup' : m.bye ? 'takes a bye' : 'advances'}` : m.room ? 'Ready to rip' : 'Waiting for result'}</span></li>`).join('');
   const mine = d.matches.find(m => m.room && (m.a?.id === d.you || m.b?.id === d.you));
-  el.innerHTML = `<div class="rm"><small>Storm bracket</small><b>${T.id}</b><button class="go" id="cShare">${d.started ? 'Share link' : 'Send invite'}</button></div><p class="dim">${d.champion ? `${esc(d.champion.name)} takes the storm.` : d.started ? 'The bracket is live. Win to advance.' : `${d.seats.length}/8 friends ready. The bracket draws when the eighth joins.`}</p>${mine ? '<button class="go" id="cPlay">Play your match</button>' : ''}<ol class="cup ${lines ? '' : 'lobby'}">${lines || seats}</ol><button class="alt" id="cBack">Close bracket</button><p class="err">${esc(err)}</p>`;
-  $('#cShare').onclick = async () => { try { if (navigator.share) await navigator.share({ title: 'Ripstorm tournament', text: d.started ? 'Return to the Ripstorm bracket.' : `Join my eight-player Ripstorm tournament. Code ${T.id}.`, url: share }); else { await navigator.clipboard.writeText(share); toast('Tournament link copied'); } } catch { } };
+  el.innerHTML = `<div class="rm"><small>Storm bracket</small><b>${T.id}</b><button class="go" id="cShare">${d.started ? 'Share link' : 'Send invite'}</button></div><p class="dim">${d.champion ? `${esc(d.champion.name)} takes the storm.` : d.started ? 'The bracket is live. Win to advance.' : `${d.seats.length}/${d.size || 8} friends ready.${d.canStart ? ' Start now, or wait for the full group.' : ''}`}</p>${d.canStart ? '<button class="go" id="cStart">Draw bracket</button>' : ''}${mine ? '<button class="go" id="cPlay">Play your match</button>' : ''}<ol class="cup ${lines ? '' : 'lobby'}">${lines || seats}</ol><button class="alt" id="cBack">Close bracket</button><p class="err">${esc(err)}</p>`;
+  $('#cShare').onclick = async () => { try { if (navigator.share) await navigator.share({ title: 'Ripstorm tournament', text: d.started ? 'Return to the Ripstorm bracket.' : `Join my ${d.size || 8}-player Ripstorm tournament. Code ${T.id}.`, url: share }); else { await navigator.clipboard.writeText(share); toast('Tournament link copied'); } } catch { } };
   if (mine) $('#cPlay').onclick = () => join(mine.room, false, T.id);
+  if (d.canStart) $('#cStart').onclick = async () => { try { T.data = await N.startTournament(T.id); err = ''; } catch (x) { err = x.message; } draw(); };
   $('#cBack').onclick = () => { clearTimeout(poll); T = null; history.replaceState(null, '', location.pathname); draw(); };
   clearTimeout(poll); if (!d.champion) poll = setTimeout(refreshCup, 3500); }
 async function refreshCup() {
