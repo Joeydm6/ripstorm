@@ -25,7 +25,7 @@
 #home:has(#homePlayer.personal) .logo{width:min(46vw,230px);margin-top:24px;opacity:.86;filter:drop-shadow(0 3px 0 var(--deep))}
 #home:has(#homePlayer.personal) nav{position:relative;z-index:2;background:linear-gradient(0deg,rgba(10,37,41,.96),rgba(10,37,41,.5) 74%,transparent);padding-top:16px}
 #home:has(#homePlayer.personal) .bar1{position:relative;z-index:3}
-#builderMini[data-mode=home]{display:none!important}
+#homePlayer[hidden],body:has(#homePlayer.personal) #builderMini[data-mode=home]{display:none!important}
 @media(orientation:landscape) and (max-height:600px){
   #homePlayer{right:calc(1vw + var(--r));top:calc(18px + var(--t));width:min(34vw,320px);height:calc(100vh - 26px - var(--t))}
   #homePlayer::before{inset:10px 0 0 0}.homePlayerArt{inset:0 0 65px 0}.homePlayerCopy{margin-right:4px;padding:8px 18px 9px 22px}.homePlayerCopy b{font-size:clamp(34px,6.6vw,58px)}

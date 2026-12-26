@@ -51,8 +51,10 @@ function draw() {
 
 function drawHomePlayer() {
   if (!homePlayer) return;
-  const personalArt = personalOn();
-  homePlayer.classList.toggle('personal', personalArt);
+  const featured = !!personal();
+  homePlayer.hidden = !featured;
+  homePlayer.classList.toggle('personal', featured);
+  if (!featured) return;
   homePlayer.innerHTML = `<div class="homePlayerArt">${shownPortrait(true)}</div><div class="homePlayerCopy"><small>Your builder</small><b></b><span></span></div>`;
   const [name, top] = homePlayer.querySelectorAll('.homePlayerCopy b,.homePlayerCopy span');
   name.textContent = c.me.name || 'Builder';
