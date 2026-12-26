@@ -2,6 +2,10 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Cobalt curl height, 26 December
+
+The short cut needed a little more height. Raised the curls slightly and refreshed the offline cache. Verified the gift, a round and the exported card after reload in Chromium.
+
 ## Cobalt haircut, 26 December
 
 The curls were too high. Shortened them above the fade and refreshed the offline cache. Checked the gift, launch, fight and exported card after reload in Chromium.
