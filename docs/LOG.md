@@ -2,6 +2,12 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Hosted Storm Cup, 26 December
+
+The old eighth join triggered an immediate draw and there was no attendance control. Hosts now check the roster, confirm a single server draw and can award uncontested matches by no-show. The new draw shows the actual pairs and the bracket connects the path to the champion. The first landscape layout squeezed the roster into a narrow sheet. Switched to full width and reviewed both orientations, including the draw, seven ready players, an eight-seat bracket and the winner.
+
+Local Worker tests finished 3, 5, 6, 8 and 10 player cups. Verified reversible absence, byes, blocked contested matches, conflicting decisions, socket closure and a champion. The Chromium invitation test covered signup, sign-in, reload, attendance, draw, a live match and bracket return. No live player accounts were used.
+
 ## Opening film and home player, 26 December
 
 The optional trailer left the crew out and the home portrait was easy to miss. Replaced the two intros with a single 16-second opening, four illustrated pairings, recorded 3D clashes and a new score. The first tap starts it. Checked the full film, gift handoff, replay, return visit and a failed download in Chromium. Reviewed the encoded frames and audio. The first menu pass obscured the top in landscape. Reframed the camera and moved the player caption below the face. Checked the menu at 390×780, 360×660 and 780×390 and played a CPU round through the report.

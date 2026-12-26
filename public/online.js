@@ -4,14 +4,16 @@ import * as Async from './challenge.js';
 import * as N from './net.js';
 import * as L from './looks.js';
 import * as Rewards from './reward.js';
+import { revealDraw } from './draw.js';
+import { cupView } from './cup.js';
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const FIN = /^#[0-9a-f]{6}(\|#[0-9a-f]{6}(\|[0-9.]{1,4})?)?$/i;
 let c = null, R = null, T = null, signup = true, busy = false, err = '', wantRoom = null; // R: the room you are in
 
 let poll, initialCup = false;
-export const cupFinal = () => inCup() && T?.data?.matches.some(m => m.room === R.id && m.round === Math.ceil(Math.log2(T.data.seats.length)));
+export const cupFinal = () => inCup() && T?.data?.matches.some(m => m.room === R.id && m.round === Math.log2(T.data.bracket || T.data.seats.length));
 export const inCup = () => !!R?.cup;
-export const hint = () => T ? 'Return to bracket' : !N.who() && c.me.gift ? 'Create account & play' : 'Duel or tournament';
+export const hint = () => T ? 'Return to bracket' : !N.who() && c.me.gift ? 'Create account & play' : 'Storm Cup & duels';
 export function init(ctx) { c = ctx;
   $('#friends .back').onclick = () => {
     clearTimeout(poll); wantRoom = null; leave(); c.home();
@@ -26,6 +28,11 @@ export const live = () => !!(R && R.playing);
 export const foe = () => R?.foe || null;
 // home calls this: a room link opens the room once the menu is there
 export function homeHook() {
+  if (location.hash === '#storm-cup') {
+    history.replaceState(null, '', location.pathname);
+    open();
+    return;
+  }
   if (Async.invited() && !$('#friends.on')) { open(); return; }
   if (wantRoom) { const id = wantRoom; wantRoom = null; history.replaceState(null, '', location.pathname); open(id); }
   else if (initialCup) { initialCup = false; open(); if (N.who()) joinCup(T.id); }
@@ -45,15 +52,16 @@ function draw() { const el = $('#fren'), me = c.me, who = N.who(), code = localS
     return; }
   if (T && !R) { drawCup(el); return; }
   if (!R) { el.innerHTML = `<p class="who2">Signed in as <b>${esc(who.name)}</b> <button class="lnk" id="fOut">Sign out</button></p>
-    <button class="go" id="fNew">Create a room</button><p class="dim">You get a link to send. Your friend opens it, and the fight starts when you are both in.</p>
-    <form id="fJoin" class="join"><input name="id" maxlength="5" placeholder="Room code" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Room code"><button class="alt">Join</button></form><label class="cupSize">Tournament players<select id="fCupSize" aria-label="Tournament players">${Array.from({ length: 8 }, (_, i) => i + 3).map(n => `<option value="${n}" ${n === 8 ? 'selected' : ''}>${n}</option>`).join('')}</select></label><button class="alt" id="fCup">Start tournament</button><form id="fCupJoin" class="join"><input name="id" maxlength="5" placeholder="Tournament code" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Tournament code"><button class="alt">Enter</button></form><p class="err">${esc(err)}</p>`;
+    <section class="cupEntry"><header><small>Single elimination</small><h3>STORM CUP</h3></header><label class="cupSize">Players<select id="fCupSize" aria-label="Tournament players">${Array.from({ length: 8 }, (_, i) => i + 3).map(n => `<option value="${n}" ${n === 8 ? 'selected' : ''}>${n}</option>`).join('')}</select></label><button class="go" id="fCup">Host cup</button><form id="fCupJoin" class="join"><input name="id" maxlength="5" placeholder="Cup code" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Tournament code"><button class="alt">Enter</button></form></section>
+    <button class="alt" id="fNew">Create a room</button><p class="dim">You get a link to send. Your friend opens it, and the fight starts when you are both in.</p>
+    <form id="fJoin" class="join"><input name="id" maxlength="5" placeholder="Room code" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Room code"><button class="alt">Join</button></form><p class="err">${esc(err)}</p>`;
     records(el, who);
     seasonTable(el, who);
     Async.mount(c, draw);
     $('#fOut').onclick = () => { N.signOut(); draw(); }; $('#fNew').onclick = () => { c.pickArena(() => join(N.code(), true)); };
     $('#fJoin').onsubmit = e => { e.preventDefault(); const id = String(new FormData(e.target).get('id')).toUpperCase().replace(/[^A-Z0-9]/g, ''); if (id.length === 5) join(id); };
-    $('#fCup').onclick = async () => { if (busy) return; busy = true; $('#fCup').disabled = true; try { const j = await N.createTournament(+$('#fCupSize').value); T = { id: j.id, data: j }; history.replaceState(null, '', `${location.pathname}#cup-${j.id}`); } catch (x) { err = x.message; } busy = false; draw(); };
-    $('#fCupJoin').onsubmit = async e => { e.preventDefault(); const id = String(new FormData(e.target).get('id')).toUpperCase().replace(/[^A-Z0-9]/g, ''); if (id.length !== 5) return; try { T = { id, data: await N.joinTournament(id) }; history.replaceState(null, '', `${location.pathname}#cup-${id}`); } catch (x) { err = x.message; } draw(); };
+    $('#fCup').onclick = async () => { if (busy) return; busy = true; $('#fCup').disabled = true; try { const j = await N.createTournament(+$('#fCupSize').value, c.me); T = { id: j.id, data: j }; history.replaceState(null, '', `${location.pathname}#cup-${j.id}`); } catch (x) { err = x.message; } busy = false; draw(); };
+    $('#fCupJoin').onsubmit = async e => { e.preventDefault(); const id = String(new FormData(e.target).get('id')).toUpperCase().replace(/[^A-Z0-9]/g, ''); if (id.length !== 5) return; try { T = { id, data: await N.joinTournament(id, c.me) }; history.replaceState(null, '', `${location.pathname}#cup-${id}`); } catch (x) { err = x.message; } draw(); };
     return; }
   const s = R.seats, mine = s[R.seat], his = s[1 - R.seat], url = location.origin + location.pathname + (R.cup ? '#cup-' + R.cup : '#room-' + R.id);
   el.innerHTML = `<div class="rm"><small>Room</small><b>${R.id}</b><button class="go" id="fShare">Send the link</button></div>
@@ -64,14 +72,58 @@ function draw() { const el = $('#fren'), me = c.me, who = N.who(), code = localS
 
 function drawCup(el) { const d = T.data, share = `${location.origin}${location.pathname}#cup-${T.id}`;
   if (!d) { el.innerHTML = '<p class="dim">Reading the bracket…</p>'; return; }
-  const seats = Array.from({length:d.size || 8}, (_, i) => {
-    const p = d.seats[i];
-    return `<li class="${p ? 'ready' : 'vacant'}"><small>${String(i+1).padStart(2,'0')}</small><b>${p ? esc(p.name) : 'Open seat'}</b></li>`;
-  }).join('');
-  const lastRound = Math.ceil(Math.log2(Math.max(3, d.seats.length))), roundName = m => m.round === lastRound ? 'Final' : m.round === lastRound - 1 ? 'Semifinal' : `Round ${m.round}`;
-  const lines = d.matches.map(m => `<li class="cm r${m.round}${m.room ? ' mine' : ''}"><small>${roundName(m)}</small><b>${esc(m.a?.name || '—')} <i>vs</i> ${esc(m.b?.name || '—')}</b><span>${m.winner ? `${esc(m.winner.name)} ${m.round === lastRound ? 'wins the cup' : m.bye ? 'takes a bye' : 'advances'}` : m.room ? 'Ready to rip' : 'Waiting for result'}</span>${m.a && m.b && !m.room ? `<button class="alt" data-watch="${m.round}" data-slot="${m.slot}">Watch last round</button>` : ''}</li>`).join('');
-  const mine = d.matches.find(m => m.room && (m.a?.id === d.you || m.b?.id === d.you));
-  el.innerHTML = `<div class="rm"><small>Storm bracket</small><b>${T.id}</b><button class="go" id="cShare">${d.started ? 'Share link' : 'Send invite'}</button></div><p class="dim">${d.champion ? `${esc(d.champion.name)} takes the storm.` : d.started ? 'The bracket is live. Win to advance.' : `${d.seats.length}/${d.size || 8} friends ready.${d.canStart ? ' Start now, or wait for the full group.' : ''}`}</p>${d.canStart ? '<button class="go" id="cStart">Draw bracket</button>' : ''}${mine ? '<button class="go" id="cPlay">Play your match</button>' : ''}<ol class="cup ${lines ? '' : 'lobby'}">${lines || seats}</ol><button class="alt" id="cBack">Close bracket</button><p class="err">${esc(err)}</p>`;
+  revealDraw(T.id, d, c);
+  const mine = d.matches.find(m => m.room && !m.winner && (m.a?.id === d.you || m.b?.id === d.you));
+  el.innerHTML = `${cupView(T.id, d)}<button class="alt" id="cBack">Close bracket</button><p class="err">${esc(err)}</p>`;
+  const cup = T;
+  async function change(request) {
+    if (cup.pending) return;
+    cup.pending = true;
+    clearTimeout(poll);
+    try {
+      const data = await request();
+      if (T !== cup) return;
+      cup.data = data; err = '';
+      if (!d.started && data.started) $('#friends .p').scrollTop = 0;
+    } catch (x) { if (T === cup) toast(x.message, 3500); }
+    finally {
+      cup.pending = false;
+      if (T === cup && !R && $('#friends.on')) draw();
+    }
+  }
+  if (!d.started && d.isHost) el.querySelectorAll('.cupSeat[data-player]').forEach(seat => {
+    const id = seat.dataset.player, absent = d.absent?.includes(id);
+    const button = document.createElement('button');
+    button.className = 'alt cupNoShow';
+    button.textContent = absent ? 'Mark present' : 'No show';
+    button.setAttribute('aria-label', button.textContent + ' � ' + seat.querySelector('span').textContent);
+    button.onclick = () => change(() => N.attendance(cup.id, id, !absent));
+    seat.append(button);
+  });
+  if (d.started && d.isHost) d.matches.filter(m => !m.winner && m.a && m.b).forEach(m => {
+    const node = el.querySelector(`.cupMatch[data-round="${m.round}"][data-slot="${m.slot}"]`);
+    const button = document.createElement('button');
+    button.className = 'alt cupWalk'; button.textContent = 'No show';
+    button.onclick = () => {
+      const chooser = document.createElement('div');
+      chooser.className = 'cupWalkChoice';
+      chooser.innerHTML = '<small>Who is absent?</small>';
+      for (const player of [m.a,m.b]) {
+        const pick = document.createElement('button');
+        pick.className = 'alt'; pick.textContent = player.name;
+        const winner = player === m.a ? m.b : m.a;
+        pick.onclick = () => {
+          if (confirm(`Mark ${player.name} as a no-show? ${winner.name} wins this match. This cannot be undone.`))
+            change(() => N.attendance(cup.id, player.id, true, m.round, m.slot));
+        };
+        chooser.append(pick);
+      }
+      const cancel = document.createElement('button');
+      cancel.textContent = 'Cancel'; cancel.onclick = () => chooser.replaceWith(button);
+      chooser.append(cancel); button.replaceWith(chooser);
+    };
+    node.append(button);
+  });
   const reactions = document.createElement('div');
   reactions.id = 'cupCheers';
   const labels = ['Roar', 'Clap', 'Thunder'];
@@ -90,14 +142,10 @@ function drawCup(el) { const d = T.data, share = `${location.origin}${location.p
     };
     reactions.append(b);
   });
-  el.querySelector('.cup').before(reactions);
-  if (d.champion) {
-    const banner = document.createElement('div');
-    banner.id = 'cupWinner';
-    banner.innerHTML = '<small>Storm cup champion</small><h2></h2>';
-    banner.querySelector('h2').textContent = d.champion.name;
-    el.prepend(banner);
-    if (!T.celebrated) { T.celebrated = true; banner.className = 'enter'; c.audio.play('cheer', .85); c.vib(25); }
+  el.querySelector('.stormCup').after(reactions);
+  if (d.champion && !T.celebrated) {
+    T.celebrated = true; c.audio.play('cheer', .85); c.vib(25);
+    $('#friends .p').scrollTop = 0;
   }
   $('#cShare').onclick = async () => { try { if (navigator.share) await navigator.share({ title: 'Ripstorm tournament', text: d.started ? 'Return to the Ripstorm bracket.' : `Join my ${d.size || 8}-player Ripstorm tournament. Code ${T.id}.`, url: share }); else { await navigator.clipboard.writeText(share); toast('Tournament link copied'); } } catch { } };
   el.querySelectorAll('[data-watch]').forEach(b => b.onclick = async () => {
@@ -110,16 +158,31 @@ function drawCup(el) { const d = T.data, share = `${location.origin}${location.p
       c.watchChallenge(replay, () => { c.setMode('panel'); c.show('friends'); draw(); });
     } catch (x) { if (T === cup && !R) { toast(x.message); draw(); } }
   });
-  if (mine) $('#cPlay').onclick = () => join(mine.room, false, T.id);
-  if (d.canStart) $('#cStart').onclick = async () => { try { T.data = await N.startTournament(T.id); err = ''; } catch (x) { err = x.message; } draw(); };
+  const play = $('#cPlay'); if (mine && play) play.onclick = () => join(mine.room, false, T.id);
+  if (d.canStart) $('#cStart').onclick = () => {
+    const count = d.seats.length - (d.absent?.length || 0);
+    if (confirm(`Draw matches for ${count} players? The draw is final and entries will close.`))
+      change(() => N.startTournament(cup.id));
+  };
   $('#cBack').onclick = () => { clearTimeout(poll); T = null; history.replaceState(null, '', location.pathname); draw(); };
   clearTimeout(poll); if (!d.champion) poll = setTimeout(refreshCup, 3500); }
 async function refreshCup() {
   const cup = T;
   if (!cup || R || !$('#friends').classList.contains('on')) return;
-  try { const data = await N.tournament(cup.id); if (T !== cup) return; cup.data = data; err = ''; }
-  catch (x) { err = x.message; }
-  if (T === cup && !R && $('#friends').classList.contains('on')) draw();
+  const previous = cup.data;
+  try {
+    const data = await N.tournament(cup.id);
+    if (T !== cup || R || !$('#friends.on') || cup.pending || previous !== cup.data) return;
+    if (!document.querySelector('.cupWalkChoice') && (err || JSON.stringify(data) !== JSON.stringify(previous))) {
+      const scroll = $('.cupRounds')?.scrollLeft || 0;
+      cup.data = data; err = ''; draw();
+      if (scroll && $('.cupRounds')) $('.cupRounds').scrollLeft = scroll;
+      return;
+    }
+  } catch (x) { if (T === cup && !R) toast(x.message); }
+  if (T === cup && !R && !cup.pending && $('#friends.on')) {
+    clearTimeout(poll); poll = setTimeout(refreshCup, 3500);
+  }
 }
 
 /* ---------- cloud save ---------- */
@@ -185,6 +248,10 @@ function msg(m) { if (!R) return; const other = () => R.seats[1 - R.seat];
   else if (m.t === 'award' && m.award) Rewards.setLiveAward(m.award);
   else if (m.t === 'again') { if (m.i !== R.seat) toast(`${other()?.name} wants a rematch`, 3000); }
   else if (m.t === 'rematch') { Rewards.setLiveAward(null); R.again = false; wait(null); c.startLive(R.foe); }
+  else if (m.t === 'walkover' && R.cup) {
+    leave(); open(); toast('Walkover recorded. Updating the bracket.');
+    clearTimeout(poll); poll = setTimeout(refreshCup, 350);
+  }
   else if (m.t === 'retry') { if (R.playing) toast('Reconnecting', 1500); else { R.state = 'Reconnecting'; draw(); } }
   else if (m.t === 'lost') { err = m.never ? 'That room is full or does not exist.' : 'Connection lost.'; const was = R.playing; leave(); if (was) { toast(err, 4000); c.home(); } else draw(); }
   else if (m.t === 'error') err = m.error; }
@@ -200,7 +267,7 @@ export function again() { if (!R || R.cup) { if (R?.cup) { leave(); open(); refr
 
 async function joinCup(id) {
   try {
-    const data = await N.joinTournament(id);
+    const data = await N.joinTournament(id, c.me);
     T = { id, data }; err = '';
     history.replaceState(null, '', location.pathname + '#cup-' + id);
   } catch (x) { err = x.message; T = null; history.replaceState(null, '', location.pathname); }

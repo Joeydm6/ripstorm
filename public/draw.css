@@ -1,0 +1,42 @@
+#cupDraw{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:none;color:var(--ink);background:linear-gradient(#04181aea,#08192042 48%,#03181bfa),url(img/storm.webp) center/cover;overflow:hidden}
+#cupDraw[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#cupDraw::backdrop{background:#03161a}
+#cupDraw header,#cupDraw footer{width:min(94%,880px);margin:auto;position:relative;z-index:2}
+#cupDraw header{text-align:center;padding:calc(16px + var(--t)) 0 12px}
+#cupDraw small,#cupDraw footer span{color:var(--teal);font:700 14px/1 Txt;text-transform:uppercase;letter-spacing:.14em}
+#cupDraw h2{font-size:clamp(38px,7vh,86px);text-transform:uppercase;transform:skewX(-7deg);text-shadow:0 4px #06242a}
+#cupDraw header div{display:flex;gap:4px;margin-top:12px;transform:skewX(-24deg)}
+#cupDraw header i{height:5px;flex:1;background:#ffffff30}
+#cupDraw .lit{background:var(--volt);box-shadow:0 0 12px #fff46a88}
+#cupDraw main{position:relative;isolation:isolate;width:min(100%,1080px);margin:0 auto}
+.drawSide{position:absolute;inset:0 0 44%;background:repeating-linear-gradient(-24deg,transparent 0 14px,#02111822 15px 18px,transparent 19px 25px),radial-gradient(ellipse at 30% 65%,var(--team),transparent 75%),#031822c7;clip-path:polygon(0 0,100% 0,100% 79%,0 100%);animation:drawLeft .36s cubic-bezier(.15,.83,.3,1) both}
+.drawSide.right{inset:44% 0 0;clip-path:polygon(0 22%,100% 1%,100% 100%,0 100%);background-position:0 0;background-image:repeating-linear-gradient(-24deg,transparent 0 14px,#02111822 15px 18px,transparent 19px 25px),radial-gradient(ellipse at 70% 55%,var(--team),transparent 75%);animation:drawRight .3s .11s cubic-bezier(.15,.83,.3,1) both}
+.drawFace{position:absolute;inset:0 24% 0 0;display:grid;place-items:center;font:900 19vh/1 var(--D);text-shadow:0 7px #03191b}
+.drawFace img{position:absolute;width:100%;height:100%;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 4px 12px #0008)}
+.right .drawFace{inset:6% 0 0 24%}
+.drawName{position:absolute;right:0;top:31%;text-align:right;padding:10px 5vw 10px 22px;clip-path:polygon(14px 0,100% 0,100% 100%,0 100%);background:#03191df2;border-bottom:4px solid var(--team)}
+.right .drawName{right:auto;left:0;top:55%;text-align:left;padding:10px 22px 10px 5vw;clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%)}
+.drawName b{display:block;font:900 clamp(22px,calc(90vw / var(--chars)),72px)/1 var(--D);white-space:nowrap;max-width:62vw;overflow:hidden;text-overflow:ellipsis}
+#cupDraw strong{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) skewX(-9deg);color:var(--volt);font:900 clamp(72px,13vh,130px)/1 var(--D);-webkit-text-stroke:9px #04191b;paint-order:stroke fill;filter:drop-shadow(0 4px white);animation:drawStrike .33s .32s both}
+#cupDraw footer{display:flex;align-items:center;justify-content:space-between;padding:14px var(--r) calc(16px + var(--b)) var(--l)}
+#cupDraw footer button{width:auto;padding:0 20px}
+@keyframes drawLeft{from{transform:translateX(-104%)}}
+@keyframes drawRight{from{transform:translateX(104%)}}
+@keyframes drawStrike{from{opacity:0;scale:2}65%{opacity:1;scale:.89}}
+@media(orientation:landscape){
+ #cupDraw header{padding:calc(4px + var(--t)) 0 6px}#cupDraw header div{margin-top:5px}
+ #cupDraw footer{padding-block:5px calc(5px + var(--b))}
+ .drawSide{inset:0 44% 0 0;clip-path:polygon(0 0,100% 0,79% 100%,0 100%)}
+ .drawSide.right{inset:0 0 0 44%;clip-path:polygon(22% 0,100% 0,100% 100%,1% 100%)}
+ .drawFace{inset:0 12% 0 0}.right .drawFace{inset:0 0 0 12%}
+ .drawName,.right .drawName{top:auto;bottom:0;padding:6px 18px;left:0;right:auto;text-align:left;clip-path:none}
+ .right .drawName{left:auto;right:0;text-align:right}
+ .drawName b{font-size:clamp(22px,calc(56vw / var(--chars)),6vh);max-width:34vw}
+}
+.cupEntry{background:#0b3035;border-left:4px solid var(--volt);display:grid;grid-template-columns:30% 1fr;gap:10px;padding:0 12px 14px}
+.cupEntry header{grid-column:1/-1;margin:0 -12px;padding:18px 12px;background:url(img/trophy.webp) right 6% center/auto 90% no-repeat,linear-gradient(100deg,#021418 8%,#07283386),url(img/storm.webp) center 38%/cover}
+.cupEntry small{color:var(--teal);font:700 12px/1 Txt;letter-spacing:.1em;text-transform:uppercase}
+.cupEntry h3{font-size:clamp(38px,12vw,56px);transform:skewX(-6deg)}
+.cupEntry .join{grid-column:1/-1}
+.cupEntry select{border:0;border-bottom:3px solid var(--mist);background:var(--sea);color:var(--ink);font:900 24px/1 var(--D);padding:4px 10px}
+.cupEntry #fCup{min-height:56px;background:var(--volt);color:var(--on);border-bottom-color:white}

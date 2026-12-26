@@ -1,5 +1,6 @@
 // Online transport: account, cloud save and the live room socket. Talks only to the Ripstorm Worker.
 // No database key ever reaches the browser: the Worker holds the Neon connection string as a secret.
+import { portraitSrc } from './portraits.js';
 const LIVE = 'https://ripstorm.foil-circle.workers.dev'; // the deployed Worker (docs/ONLINE.md). Empty keeps online off.
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 export const API = (localStorage.getItem('ripstorm-api') || (local ? 'http://localhost:8787' : LIVE)).replace(/\/$/, '');
@@ -15,8 +16,11 @@ async function call(path, body, method = body ? 'POST' : 'GET') {
 export async function signUp(code, name, pass) { const j = await call('/signup', { code, name, pass }); keep({ token: j.token, name: j.name }); return j; }
 export async function signIn(name, pass) { const j = await call('/signin', { name, pass }); keep({ token: j.token, name: j.name }); return j; }
 export const signOut = () => { flush(); keep(null); };
-export const createTournament = size => call('/tournament', { size });
-export const joinTournament = id => call(`/tournament/${id}/join`, {});
+// Send only the public artwork key, never the invitation or the save.
+const cupArt = me => me?.builderPortrait === 'custom' ? undefined : portraitSrc(me?.gift).match(/^img\/([a-z]+)\.webp$/)?.[1];
+export const createTournament = (size, me) => call('/tournament', { size, manual: true, portrait: cupArt(me) });
+export const joinTournament = (id, me) => call(`/tournament/${id}/join`, { portrait: cupArt(me) });
+export const attendance = (cup, id, absent, round, slot) => call(`/tournament/${cup}/attendance`, { id, absent, round, slot });
 export const cheer = (id, choice) => call('/tournament/' + id + '/' + choice, {});
 export const startTournament = id => call(`/tournament/${id}/start`, {});
 export const tournament = id => call(`/tournament/${id}`);

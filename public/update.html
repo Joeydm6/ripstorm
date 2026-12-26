@@ -27,7 +27,7 @@ async function update() {
 const timeout = new Promise((_, reject) => setTimeout(reject, 30000));
 try {
   await Promise.race([update(), timeout]);
-  location.replace('./');
+  location.replace(location.hash === '#storm-cup' ? './#storm-cup' : './');
 } catch {
   document.querySelector('p').textContent = 'Update interrupted. Reload to retry.';
 }

@@ -1,4 +1,4 @@
-"""Synthetic gift through account creation and the bracket. Local Worker on 8787 only."""
+"""Synthetic gift through account creation and the bracket. Local Worker only, port 8787 by default."""
 import base64
 import hashlib
 import json
@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from playwright.sync_api import sync_playwright
 
 BASE = "http://127.0.0.1:8147/"
-API = "http://127.0.0.1:8787"
+API = "http://127.0.0.1:" + str(int(os.environ.get("CUP_TEST_PORT", "8787")))
 code = secrets.token_hex(7)
 name = "Pilot" + secrets.token_hex(3)
 slots = "kern slagring frame schijf hoogtestuk punt".split()
@@ -84,9 +84,26 @@ with sync_playwright() as pw:
             accounts[account["name"]] = account["token"]
             state = page.request.post(API + "/tournament/" + cup + "/join", data={},
                                       headers={"Authorization": "Bearer " + account["token"]}).json()
+        page.wait_for_function("document.querySelectorAll('.cupSeat[data-player]').length === 8")
+        page.wait_for_selector("#cStart")
+        absent = page.locator(".cupSeat[data-player]").last
+        absent.locator(".cupNoShow").click()
+        page.wait_for_selector(".cupSeat.absent")
+        assert page.locator(".cupSeat.absent").count() == 1
+        page.locator(".cupSeat.absent .cupNoShow").click()
+        page.wait_for_selector(".cupSeat.absent", state="detached")
+        assert not state["started"]
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.click("#cStart")
+        page.wait_for_selector("#cupDraw")
+        page.wait_for_timeout(800)
+        page.screenshot(path="out/friend-reveal.png")
+        page.wait_for_selector("#cupDraw", state="detached")
+        page.wait_for_selector("#cPlay")
+        state = page.request.get(API + "/tournament/" + cup,
+            headers={"Authorization": "Bearer " + account["token"]}).json()
         match = next(m for m in state["matches"] if name in [m["a"]["name"], m["b"]["name"]])
         other = next(p["name"] for p in (match["a"], match["b"]) if p["name"] != name)
-        page.wait_for_selector("#cPlay")
         page.screenshot(path="out/friend-draw.png")
         page.click("#cPlay")
         page.wait_for_selector("#fLeave")
