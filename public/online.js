@@ -9,6 +9,7 @@ const FIN = /^#[0-9a-f]{6}(\|#[0-9a-f]{6}(\|[0-9.]{1,4})?)?$/i;
 let c = null, R = null, T = null, signup = true, busy = false, err = '', wantRoom = null; // R: the room you are in
 
 let poll, initialCup = false;
+export const cupFinal = () => inCup() && T?.data?.matches.some(m => m.room === R.id && m.round === Math.ceil(Math.log2(T.data.seats.length)));
 export const inCup = () => !!R?.cup;
 export const hint = () => T ? 'Return to bracket' : !N.who() && c.me.gift ? 'Create account & play' : 'Duel or tournament';
 export function init(ctx) { c = ctx;
@@ -71,6 +72,33 @@ function drawCup(el) { const d = T.data, share = `${location.origin}${location.p
   const lines = d.matches.map(m => `<li class="cm r${m.round}${m.room ? ' mine' : ''}"><small>${roundName(m)}</small><b>${esc(m.a?.name || '—')} <i>vs</i> ${esc(m.b?.name || '—')}</b><span>${m.winner ? `${esc(m.winner.name)} ${m.round === lastRound ? 'wins the cup' : m.bye ? 'takes a bye' : 'advances'}` : m.room ? 'Ready to rip' : 'Waiting for result'}</span>${m.a && m.b && !m.room ? `<button class="alt" data-watch="${m.round}" data-slot="${m.slot}">Watch last round</button>` : ''}</li>`).join('');
   const mine = d.matches.find(m => m.room && (m.a?.id === d.you || m.b?.id === d.you));
   el.innerHTML = `<div class="rm"><small>Storm bracket</small><b>${T.id}</b><button class="go" id="cShare">${d.started ? 'Share link' : 'Send invite'}</button></div><p class="dim">${d.champion ? `${esc(d.champion.name)} takes the storm.` : d.started ? 'The bracket is live. Win to advance.' : `${d.seats.length}/${d.size || 8} friends ready.${d.canStart ? ' Start now, or wait for the full group.' : ''}`}</p>${d.canStart ? '<button class="go" id="cStart">Draw bracket</button>' : ''}${mine ? '<button class="go" id="cPlay">Play your match</button>' : ''}<ol class="cup ${lines ? '' : 'lobby'}">${lines || seats}</ol><button class="alt" id="cBack">Close bracket</button><p class="err">${esc(err)}</p>`;
+  const reactions = document.createElement('div');
+  reactions.id = 'cupCheers';
+  const labels = ['Roar', 'Clap', 'Thunder'];
+  ['cheer', 'clap', 'storm'].forEach((choice, i) => {
+    const b = document.createElement('button');
+    b.className = 'alt'; b.textContent = labels[i] + ' · ' + (d.cheers?.[i] || 0);
+    b.setAttribute('aria-pressed', d.reaction === choice);
+    b.onclick = async () => {
+      const cup = T;
+      clearTimeout(poll);
+      try {
+        const data = await N.cheer(cup.id, choice);
+        if (T !== cup || R || !$('#friends.on')) return;
+        cup.data = data; c.audio.play(['cheer', 'lock', 'thunder'][i], .6); draw();
+      } catch (x) { if (T === cup && !R) { toast(x.message); draw(); } }
+    };
+    reactions.append(b);
+  });
+  el.querySelector('.cup').before(reactions);
+  if (d.champion) {
+    const banner = document.createElement('div');
+    banner.id = 'cupWinner';
+    banner.innerHTML = '<small>Storm cup champion</small><h2></h2>';
+    banner.querySelector('h2').textContent = d.champion.name;
+    el.prepend(banner);
+    if (!T.celebrated) { T.celebrated = true; banner.className = 'enter'; c.audio.play('cheer', .85); c.vib(25); }
+  }
   $('#cShare').onclick = async () => { try { if (navigator.share) await navigator.share({ title: 'Ripstorm tournament', text: d.started ? 'Return to the Ripstorm bracket.' : `Join my ${d.size || 8}-player Ripstorm tournament. Code ${T.id}.`, url: share }); else { await navigator.clipboard.writeText(share); toast('Tournament link copied'); } } catch { } };
   el.querySelectorAll('[data-watch]').forEach(b => b.onclick = async () => {
     const cup = T;

@@ -79,3 +79,10 @@
 #forgeBolt button[hidden]{display:none}
 @media(prefers-reduced-motion:no-preference){#forgeBolt i{animation:forgeSlide 1.15s ease-in-out alternate infinite}}
 @keyframes forgeSlide{from{left:3%}to{left:97%}}
+#cupCheers{display:flex;gap:6px;margin:10px 0}
+#cupCheers button{flex:1;min-height:44px;font-size:15px;padding:0 6px}
+#cupCheers button[aria-pressed=true]{color:var(--deep);background:var(--volt)}
+#cupWinner{text-align:center;background:linear-gradient(115deg,#07585b,#063337);border-bottom:4px solid var(--volt);color:var(--volt);padding:16px;margin-bottom:12px}
+#cupWinner small{text-transform:uppercase;letter-spacing:2px;color:white}
+@media(prefers-reduced-motion:no-preference){#cupWinner.enter{animation:stormWinner .55s ease-out both}}
+@keyframes stormWinner{from{transform:translateX(-20%) skew(-9deg);opacity:0}to{transform:none;opacity:1}}

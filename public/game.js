@@ -426,7 +426,11 @@ function netStep(F, g) { const N = F.net, m = N.m, T = Math.min(F.t + g, m.dur),
   while (N.ev < m.events.length && m.events[N.ev].t <= T) F.events.push(N.flip ? flipEv(m.events[N.ev++]) : m.events[N.ev++]);
   if (hist.length > 420) hist.shift(); hist.push({ t: F.t, s: F.tops.map(snap) });
   if (T >= m.dur) { F.tops.forEach((s, j) => { const e = m.end[N.flip ? 1 - j : j]; for (const key in e) if (key !== 'i' && key !== 'team') s[key] = N.flip && FLIPK.has(key) ? -e[key] : e[key]; s.px = s.rx = s.x; s.pz = s.rz = s.z; }); F.winner = m.winner === null ? null : N.flip ? 1 - m.winner : m.winner; F.cause = m.cause; F.over = true; } }
-function go(l) { if (!replayDone) me.pwAvg = (me.pwAvg ?? .8) * .7 + l.power * .3; mode = 'fight'; gunT = 0; pull = 1; shake = .22; fovK = 1; acc = evi = 0; ts = 1; stop = slow = endT = 0; zoom = .8; log = { hits: [0, 0], big: [0, 0] }; $('#rt').textContent = ''; show('hud'); audio.play('rip', 1); vib(30); slow = rip.go(F, l); $('#rot').style.opacity = 0; }
+function go(l) {
+  if (!replayDone && ON.cupFinal() && pts[0] === 2 && pts[1] === 2) {
+    dress.cheer(1.6); audio.crowd(.7); audio.play('cheer', .9);
+  }
+  if (!replayDone) me.pwAvg = (me.pwAvg ?? .8) * .7 + l.power * .3; mode = 'fight'; gunT = 0; pull = 1; shake = .22; fovK = 1; acc = evi = 0; ts = 1; stop = slow = endT = 0; zoom = .8; log = { hits: [0, 0], big: [0, 0] }; $('#rt').textContent = ''; show('hud'); audio.play('rip', 1); vib(30); slow = rip.go(F, l); $('#rot').style.opacity = 0; }
 
 /* ---------- fight events ---------- */
 // scratches the hits leave on the bowl, recycled so they never pile up

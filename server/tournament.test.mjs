@@ -35,6 +35,13 @@ async function flexible(size) {
   for (let i = 0; i < size; i++) { const code = `flex${size}${suffix}${i}`; await post('/dev/invite', { code }); const p = await post('/signup', { code, name: `Flex${size}${suffix}${i}`, pass: 'secret1' }); crew.push(p); }
   const made = await post('/tournament', { size }, crew[0].token);
   for (const p of crew.slice(1)) await post(`/tournament/${made.id}/join`, {}, p.token);
+  const root = '/tournament/' + made.id;
+  await post(root + '/clap', {}, crew[0].token);
+  await post(root + '/clap', {}, crew[0].token);
+  await post(root + '/storm', {}, crew[1].token);
+  const cheers = await get(root,crew[2].token);
+  ok(cheers.cheers.join() === '0,1,1', 'one cheer per member');
+  ok((await post(root + '/cheer', {}, players[0].token)).s === 403, 'outsider cannot cheer');
   const bracket = await get(`/tournament/${made.id}`, crew[0].token), base = 2 ** Math.ceil(Math.log2(size));
   ok(bracket.started && bracket.size === size && bracket.matches.filter(m => m.round === 1).length === base / 2, `${size}-player bracket draws`);
   ok(bracket.matches.some(m => m.bye) === (size !== base), `${size}-player bracket assigns byes when needed`);

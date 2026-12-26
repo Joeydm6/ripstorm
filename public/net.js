@@ -17,6 +17,7 @@ export async function signIn(name, pass) { const j = await call('/signin', { nam
 export const signOut = () => { flush(); keep(null); };
 export const createTournament = size => call('/tournament', { size });
 export const joinTournament = id => call(`/tournament/${id}/join`, {});
+export const cheer = (id, choice) => call('/tournament/' + id + '/' + choice, {});
 export const startTournament = id => call(`/tournament/${id}/start`, {});
 export const tournament = id => call(`/tournament/${id}`);
 export const watch = (id, round, slot) => call(`/tournament/${id}/watch/${round}/${slot}`);

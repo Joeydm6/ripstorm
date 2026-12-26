@@ -69,6 +69,13 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
         assert second.evaluate('__g.me.owned') == a.evaluate('__g.me.owned')
         assert second.evaluate('__g.me.garage.active') == 1
         second.close()
+        a.select_option('#fCupSize', '3')
+        a.click('#fCup')
+        a.click('#cupCheers button:nth-child(2)')
+        a.wait_for_selector('#cupCheers [aria-pressed=true]')
+        assert '1' in a.inner_text('#cupCheers button:nth-child(2)')
+        a.screenshot(path=out / 'cup-cheer.png')
+        a.click('#cBack')
         print('Fresh browser restored a named build, second slot and parts at equal XP')
         a.click('#asyncNew')
         a.click('#fren .go')
