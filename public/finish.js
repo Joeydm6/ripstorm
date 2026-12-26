@@ -45,7 +45,7 @@ export function makeFinish(c) {
       const rd = !done ? g : i === L.i ? dt * (R.spin ? .9 : R.e.edge ? .5 : .62) : dt * .3; r.fight(o, rd, R.clk);
       if (i === L.i && r.dead === 'ringout' && !R.flew) { R.flew = true; if (R.e.edge) { r.v[0] *= .55; r.v[1] = 2.2; r.v[2] *= .55; } }
       if (i === L.i && R.spin && !done) c.audio.spin(i, cl(b.spin * 3) * .6); });
-    while (R.ev < F.events.length && F.events[R.ev].t <= R.t) { const e = F.events[R.ev++], y = K.BOWL(Math.hypot(e.x, e.z)); if (e.k === 'hit') { const k = Math.atan2(e.nz, e.nx); c.sparks.userData.emit(e.x, y + .2, e.z, 26, k + 1.57); c.sparks.userData.emit(e.x, y + .2, e.z, 18, k - 1.57); c.hitL.position.set(e.x, y + .5, e.z); c.fx.hitI = 60; c.audio.play('hit2', .8, .5); } else if (e.k === 'edge') { const d = Math.hypot(e.x, e.z) || 1; c.rigs[e.i].tee = { t: 0, ux: e.x / d, uz: e.z / d, a: .6 }; c.audio.play('ooh', .8); } else if (e.k === 'ringout') cross(); }
+    while (R.ev < F.events.length && F.events[R.ev].t <= R.t) { const e = F.events[R.ev++], y = K.BOWL(Math.hypot(e.x, e.z)); if (e.k === 'hit') { const k = Math.atan2(e.nz, e.nx); c.impact(e, y, .85); c.sparks.userData.emit(e.x, y + .2, e.z, 26, k + 1.57); c.sparks.userData.emit(e.x, y + .2, e.z, 18, k - 1.57); c.hitL.position.set(e.x, y + .5, e.z); c.fx.hitI = 60; c.audio.play('hit2', .8, .5); } else if (e.k === 'edge') { const d = Math.hypot(e.x, e.z) || 1; c.rigs[e.i].tee = { t: 0, ux: e.x / d, uz: e.z / d, a: .6 }; c.audio.play('ooh', .8); } else if (e.k === 'ringout') cross(); }
     if (R.spin) spinCam(dt); else ringCam(dt);
     c.sparks.userData.tick((done ? dt * .5 : g) * 1.2);
     if (R.post > (R.spin ? 1.75 : 1.7)) c.finish();
@@ -54,7 +54,7 @@ export function makeFinish(c) {
   // where it went over: sparks on the lip, a scuff in the bowl and a ring that keeps pulsing on the spot
   function cross() {
     const { ux, uz, e, K = c.K } = R, x = ux * 5.2, z = uz * 5.2, y = K.BOWL(5.2);
-    c.sparks.userData.emit(x, y + .2, z, 70); c.hitL.position.set(x, y + .7, z); c.fx.hitI = 110; c.fx.shake = .22; c.fx.flash = .5;
+    c.impact(e, y, 1.25); c.sparks.userData.emit(x, y + .2, z, 70); c.hitL.position.set(x, y + .7, z); c.fx.hitI = 110; c.fx.shake = .22; c.fx.flash = .5;
     c.scratch(ux * 4.9, uz * 4.9, Math.atan2(uz, ux) + 1.57, 1); c.scratch(ux * 5.1, uz * 5.1, Math.atan2(uz, ux) + 1.57, 1); c.dress.pulse(x, z, 3); c.dress.cheer(1.25);
     c.audio.play('big0', 1, .6); if (e.edge) c.audio.play('ooh', .9, .9); c.ringAt(x, y - .78, z, 1.5);
   }

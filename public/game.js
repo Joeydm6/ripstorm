@@ -8,6 +8,7 @@ import * as R from './reward.js';
 import * as L from './looks.js';
 import * as LK from './locker.js';
 import * as ON from './online.js';
+import { makeImpact } from './impact.js';
 import { Rip } from './rip.js';
 import { makeFinish, teeter } from './finish.js';
 import { arenas, homeOf, ARENAS } from './arenas.js';
@@ -22,7 +23,7 @@ const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches, HUE = K.WO
 K.setQuality(.46);
 const ren = K.makeRenderer($('#gl')), cam = new T.PerspectiveCamera(40, 1, .1, 90), scene = K.buildWorld(ren, W), hall = buildHall(scene.environment), dress = dressArena(scene); K.setTone(ren, W); scene.userData.key.shadow.mapSize.set(1024, 1024);
 Object.assign(scene.userData.key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 }); scene.userData.key.shadow.camera.updateProjectionMatrix();
-const AR = arenas(ren, cam, scene, dress); // every rival fights in its own arena
+const AR = arenas(ren, cam, scene, dress, () => bloomOn ? comp.readBuffer : null); // every rival fights in its own arena
 let PR = Math.min(devicePixelRatio || 1, 2), bloomOn = true;
 const rp = new RenderPass(scene, cam), comp = new EffectComposer(ren, new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, samples: 4 })), bloom = new UnrealBloomPass(new T.Vector2(4, 4), .26, .35, 1.35); comp.addPass(rp); comp.addPass(bloom); comp.addPass(new OutputPass());
 const add3 = o => { o.frustumCulled = false; scene.add(o); return o; }, glowM = (o = {}) => new T.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide, ...o });
@@ -32,6 +33,11 @@ class Trail { constructor(c, n = 34, c2 = null, w = 1) { this.n = n; this.c = ne
   at(i) { return ((this.h + i) % this.n) * 3; }
   tick(x, z, k, height) { const n = this.n, Q = this.q; if (k > 0) { this.h = (this.h + n - 1) % n; const j = this.h * 3; Q[j] = x; Q[j + 1] = z; Q[j + 2] = k; if (this.L < n) this.L++; } else if (this.L) this.L--; const P = this.g.attributes.position, C = this.g.attributes.color, L = this.L; this.m.visible = L > 2; if (L < 3) return; for (let i = 0; i < n; i++) { const a = this.at(Math.min(i, L - 1)), b = this.at(Math.min(i + 1, L - 1)), q = this.at(Math.max(0, Math.min(i, L - 1) - 1)), ax = Q[a], az = Q[a + 1]; let dx = Q[q] - Q[b], dz = Q[q + 1] - Q[b + 1]; const l = Math.hypot(dx, dz) || 1, f = i < L ? 1 - i / n : 0, w = this.w * f, cs = this.cs, j = i * 3; dx /= l; dz /= l; const y = height ?? (K.BOWL(Math.hypot(ax, az)) - .955); P.setXYZ(i * 2, ax - dz * w, y, az + dx * w); P.setXYZ(i * 2 + 1, ax + dz * w, y, az - dx * w); const v = f * f * Q[a + 2]; C.setXYZ(i * 2, cs[j] * v, cs[j + 1] * v, cs[j + 2] * v); C.setXYZ(i * 2 + 1, cs[j] * v, cs[j + 1] * v, cs[j + 2] * v); } P.needsUpdate = C.needsUpdate = true; }
   drop() { this.m.removeFromParent(); this.m.material.dispose(); this.g.dispose(); } }
+// The warm-up traverses the impact mesh even while it is hidden.
+const shock = makeImpact(T, scene);
+function impact(e, y, power) {
+  if (!reduce) shock.fire(e, y, power);
+}
 // shock rings
 const rings = Array.from({ length: 5 }, () => { const m = add3(new T.Mesh(new T.RingGeometry(.94, 1, 72), glowM({ color: new T.Color(2.6, 2.7, 2.2) }))); m.rotation.x = -Math.PI / 2; m.visible = false; m.userData.t = 9; return m; }); let ri = 0;
 function ringAt(x, y, z, s) { const m = rings[ri++ % 5]; m.position.set(x, y, z); m.userData.t = 0; m.userData.s = Math.min(s, 3.6); m.visible = true; }
@@ -49,12 +55,12 @@ const sparks = K.buildSparks('#ffe98a', 130); scene.add(sparks);
 const words = {}; function word(txt, c1 = '#f5e90a', c2 = '#0a2529') { const k = txt + c1; if (words[k]) return words[k]; const c = document.createElement('canvas'); c.width = 768; c.height = 448; const g = c.getContext('2d'); g.translate(384, 224); g.rotate(-.1); const burst = (s, col) => { g.beginPath(); for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2, r = (i % 2 ? .68 : .92 + .08 * Math.sin(i * 5.3)) * s; g.lineTo(Math.cos(a) * 340 * r, Math.sin(a) * 200 * r); } g.closePath(); g.fillStyle = col; g.fill(); }; burst(1.06, c2); burst(.97, '#ffffff'); burst(.86, c1);
   let fs = 210; const f = () => g.font = `900 ${fs}px Disp, Impact, sans-serif`; f(); while (g.measureText(txt).width > 500) { fs -= 8; f(); } g.transform(1, 0, -.18, 1, 0, 0); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 34; g.strokeStyle = c2; g.strokeText(txt, 6, 14); g.strokeText(txt, 0, 4); g.fillStyle = '#ffffff'; g.fillText(txt, 0, 4); g.save(); g.beginPath(); g.rect(-400, 10, 800, 300); g.clip(); g.fillStyle = c1 === '#f5e90a' ? '#ee4f1c' : '#f5e90a'; g.fillText(txt, 0, 4); g.restore(); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return words[k] = t; }
 const pop = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthTest: false, toneMapped: false })); pop.renderOrder = 10; pop.visible = false; scene.add(pop); let popT = 9, popS = 1, lastPop = -9;
-function say(txt, x, y, z, s = 1, col, top) { if (!me.set.words || (!top && clock - lastPop < 2.4)) return; lastPop = clock + (top ? .6 : 0); s = Math.min(s, 1.1) * (top ? .62 : .4); pop.material.map = word(txt, col); pop.material.needsUpdate = true; pop.position.set(x, y, z); popT = 0; popS = s; pop.visible = true; pop.material.rotation = (Math.random() - .5) * .3; }
+function say(txt, x, y, z, s = 1, col, top) { if (!me.set.words || (!top && clock - lastPop < 2.4)) return; lastPop = clock + (top ? .6 : 0); s = Math.min(s, 1.1) * (top ? .54 : .31); pop.material.map = word(txt, col); pop.material.needsUpdate = true; pop.position.set(x, y, z); popT = 0; popS = s; pop.visible = true; pop.material.rotation = (Math.random() - .5) * .3; }
 
 /* ---------- a top on stage ---------- */
 class Rig { constructor(build, set = scene) { this.build = { ...build }; this.key = JSON.stringify(build); this.set = set; const type = build.slagring; K.setQuality(set === scene ? .36 : .56); this.g = new T.Group(); this.lean = new T.Group(); this.top = K.buildTop(W, this.build, true); const pc = K.paintOf(build.fin), au = L.get(build.aura), tr = L.get(build.trail), base = pc?.g || HUE[type]; this.aura = K.buildAura(au?.c || base, 0, au || {}); this.blur = K.buildBlur(this.top); this.lean.add(this.top, this.blur); this.g.add(this.lean, this.aura); this.outline(); set.add(this.g); this.trail = tr ? new Trail(tr.c, tr.len, tr.c2, tr.w) : new Trail(base); set.add(this.trail.m); this.a = Math.random() * 6; this.boost = 0; this.x = 0; this.ex = 0; this.sel = null; this.slide = 0; this.reset(); }
   outline() { const m = new T.MeshBasicMaterial({ color: '#06191c', side: T.BackSide }), r = this.top.userData.parts.slagring, src = r.children.filter(o => ['ring', 'over'].includes(o.userData.k)); for (const o of src) { const c = new T.Mesh(o.geometry, m); c.scale.set(1.022, 1.03, 1.022); c.position.y = -.006; r.add(c); } }
-  reset() { this.mend(); this.trail.L = 0; this.trail.m.visible = false; this.dead = null; this.tee = null; this.dt = 0; this.fall = null; this.boost = 0; this.lean.rotation.set(0, 0, 0); this.lean.position.set(0, 0, 0); this.lean.visible = true; this.g.rotation.set(0, 0, 0); this.top.userData.wear.value = 0; const p = this.top.userData.parts; for (const k in p) { p[k].position.set(0, 0, 0); p[k].rotation.set(0, 0, 0); p[k].scale.setScalar(1); } this.frag = null; }
+  reset() { this.mend(); this.trail.L = 0; this.trail.m.visible = false; this.recoil = 0; this.dead = null; this.tee = null; this.dt = 0; this.fall = null; this.boost = 0; this.lean.rotation.set(0, 0, 0); this.lean.position.set(0, 0, 0); this.lean.visible = true; this.g.rotation.set(0, 0, 0); this.top.userData.wear.value = 0; const p = this.top.userData.parts; for (const k in p) { p[k].position.set(0, 0, 0); p[k].rotation.set(0, 0, 0); p[k].scale.setScalar(1); } this.frag = null; }
   drop() { this.mend(); this.trail.drop(); this.set.remove(this.g); }
   // A burst: each part leaves on its own pivot at its own centre, in world space, fanned out away from the rival.
   // They bounce on the real bowl surface, stop at the rim wall and at the other top, and settle flat. No clipping through the floor.
@@ -87,6 +93,14 @@ class Rig { constructor(build, set = scene) { this.build = { ...build }; this.ke
       else { this.g.position.set(s.x, K.BOWL(r), s.z); this.shards(dt); }
       this.top.rotation.y = -this.a; return; }
     this.a += s.spin * 46 * dt; this.top.rotation.y = -this.a; const lo = Math.pow(1 - s.spin, 5) * .5, wb = .03 + s.wob * .2 + lo, ph = real * (5 + 7 * s.spin) + s.i * 2; this.lean.rotation.set(Math.sin(ph) * wb - s.vz * -.03, 0, Math.cos(ph) * wb - s.vx * .03);
+    if (this.recoil > 0) {
+      this.recoil = Math.max(0, this.recoil - dt);
+      const age = .32 - this.recoil, k = Math.sin(age*29) * Math.exp(-age*10) * this.kick;
+      this.lean.rotation.x += this.knz * k;
+      this.lean.rotation.z -= this.knx * k;
+      this.lean.position.y = Math.abs(k)*.35;
+      if (!this.recoil) this.lean.position.y = 0;
+    }
     const f = Math.max(0, 1 - s.T / .42); this.g.position.set(s.x, K.BOWL(r) + f * f * 2.3 + Math.abs(Math.sin(ph)) * wb * .3, s.z); this.boost = Math.max(0, this.boost - dt * .9); if (s.dash > 0) this.boost = 1; this.aura.userData.tick(clock, cl(.3 * s.spin + this.boost)); this.blur.userData.tick(clock, cl(s.spin * .62 - .06, 0, .6)); if (this.tee) teeter(this, s, dt); } }
 
 const gun = K.buildLauncher(W, 'aanval'); gun.visible = false; scene.add(gun); let pull = 0, gunT = 9;
@@ -134,7 +148,8 @@ function giftPick(d = 0) { mode = 'start'; const n = gift.tops.length; pick = (p
 function giftTake() { const g = gift.tops[pick]; me.build = g.build; me.top = g.name; me.name = gift.name; for (const s of S.SLOTS) if (!me.owned[s].includes(g.build[s])) me.owned[s].push(g.build[s]); me.started = true; me.gift = gift.id; gift = null; store(); }
 
 /* ---------- menu ---------- */
-function home() { mode = 'home'; setHall(false); setRigs(me.build); top0(); $('#mt').textContent = me.top; const nx = P.RIVALS.find(r => !me.riv[r.id]?.w); $('#mn').textContent = nx ? `Next: ${nx.name}` : 'All rivals beaten'; $('#mw').textContent = `${ownedN()} of 24 parts`; $('#mlk').textContent = `${L.state(me).own.length} of ${L.ITEMS.length} looks`; $('#ml').textContent = `${me.w} won, ${me.l} lost`; show('home'); audio.crowd(.07); dress.board(); audio.music('menu'); audio.spin(0, 0); audio.spin(1, 0); ON.homeHook(); }
+function home() { mode = 'home'; setHall(false); setRigs(me.build); top0(); $('#mt').textContent = me.top; const nx = P.RIVALS.find(r => !me.riv[r.id]?.w); $('#mn').textContent = nx ? `Next: ${nx.name}` : 'All rivals beaten'; $('#mw').textContent = `${ownedN()} of 24 parts`; $('#mlk').textContent = `${L.state(me).own.length} of ${L.ITEMS.length} looks`; $('#ml').textContent = `${me.w} won, ${me.l} lost`; $('#gFriend span').textContent = ON.hint();
+  show('home'); audio.crowd(.07); dress.board(); audio.music('menu'); audio.spin(0, 0); audio.spin(1, 0); ON.homeHook(); }
 click('.back', home); click('#gCpu', rivals); click('#gShop', () => shop()); click('#gLook', () => LK.open()); click('#gBoard', board); click('#gSet', settings); click('#gFriend', () => ON.open());
 
 /* ---------- rivals ---------- */
@@ -165,23 +180,28 @@ function previewArena(id) {
   AR.use(site);
   $('#vName').textContent = ARENAS[site].name;
   $('#vLine').textContent = (id ? '' : owner(site).name + ' at home. ') + ARENAS[site].line;
-  $('#vList').innerHTML = ['', ...Object.keys(ARENAS)].map(k =>
+  $('#vList').innerHTML = (returnFromArena === rivals ? ['', ...Object.keys(ARENAS)] : Object.keys(ARENAS)).map(k =>
     `<button data-id="${k}" aria-pressed="${id === k}">${ARENAS[k]?.name || 'Rival home'}<small>${!k ? 'Auto' : unlocked(k) ? 'Open' : 'Beat '+owner(k).name}</small></button>`).join('');
   click('#vList button', b => previewArena(b.dataset.id));
   const ok = !id || unlocked(id);
   $('#vUse').disabled = !ok;
   $('#vUse').textContent = ok ? (id ? 'Use ' + ARENAS[id].name : 'Follow each rival') : 'Beat ' + owner(id).name + ' to unlock';
 }
-function pickArena(done) { returnFromArena = done; beforePreview = AR.id; mode = 'venue'; show('venues'); previewArena(venue()); }
+function pickArena(done) { returnFromArena = done; beforePreview = AR.id; mode = 'venue'; show('venues'); previewArena(venue() || (done === rivals ? '' : 'platform')); }
 click('#venue', () => pickArena(rivals));
-click('#vCancel', () => { AR.use(beforePreview); returnFromArena(); });
-click('#vUse', () => { me.arena = previewId; store(); returnFromArena(); });
-function start(r) { AR.use(r.id === 'live' ? r.arena || 'platform' : venue() || homeOf(r));
+click('#vCancel', () => { AR.use(beforePreview); returnFromArena === rivals ? rivals() : ON.open(); });
+click('#vUse', () => { me.arena = previewId; store(); if (returnFromArena !== rivals) { mode = 'panel'; show('friends'); } returnFromArena(previewId); });
+function start(r) { $('#eRe').textContent = ON.inCup() ? 'Back to bracket' : 'Rematch'; AR.use(r.id === 'live' ? r.arena || 'platform' : venue() || homeOf(r));
   const i = P.RIVALS.indexOf(r);
   $('#vFace').hidden = i < 0;
   $('#vFace').style.setProperty('--face', i*25 + '%');
-  foe = r; pts = [0, 0]; round = 1; tune = [{ ...S.NEUTRAL }, { ...S.NEUTRAL }]; prev = { ...S.NEUTRAL }; log = null; setHall(false); setRigs(me.build, r.build); versus(); }
-function versus() { mode = 'vs'; vsT = 0; F = null; rigs.forEach(r => r.reset()); $('#va').textContent = me.top; $('#vb').textContent = foe.top; $('#vc').innerHTML = esc(me.name) + (title() ? `<small>${esc(title())}</small>` : ''); tint(null); $('#vd').textContent = foe.name; $('#rv').textContent = foe.name; $('#yn').textContent = me.name; show('vs'); audio.music('battle'); audio.crowd(.32); dress.board(me.name, foe.name, 0, 0); dress.cheer(1.1); audio.play('cheer', .6); audio.play('big1', .7); flash = .7; }
+  foe = r; pts = [0, 0]; round = 1; tune = [{ ...S.NEUTRAL }, { ...S.NEUTRAL }]; prev = { ...S.NEUTRAL }; log = null; setHall(false); setRigs(me.build, r.build);
+  // New combinations can bring their own transparent front/back passes.
+  // Compile after both rigs exist, with the live arena lights and framebuffer.
+  ren.setRenderTarget(bloomOn ? comp.readBuffer : null);
+  try { ren.compile(scene, cam); } finally { ren.setRenderTarget(null); }
+  versus(); }
+function versus() { mode = 'vs'; vsT = 0; F = null; rigs.forEach(r => r.reset()); $('#va').textContent = me.top; $('#vb').textContent = foe.top; $('#vc').innerHTML = esc(me.name) + (title() ? `<small>${esc(title())}</small>` : ''); tint(null); $('#vd').textContent = foe.title ? foe.name + ' / ' + foe.title : foe.name; $('#rv').textContent = foe.name; $('#yn').textContent = me.name; show('vs'); audio.music('battle'); audio.crowd(.32); dress.board(me.name, foe.name, 0, 0); dress.cheer(1.1); audio.play('cheer', .6); audio.play('big1', .7); flash = .7; }
 
 /* ---------- scouting and tuning ---------- */
 function tuneUI() { const c = P.scout(me.build, foe.build), best = muRes && muRes.slice().sort((x, y) => y.match - x.match || y.win - x.win)[0], adv = best ? (best.k ? { k: best.k, v: best.v, why: `measured best, ${Math.round(best.win * 100)}% of rounds against ${foe.name}.` } : { k: '', v: 0, why: '' }) : c.pick; $('#tune').innerHTML = P.TUNE.map(({ k, n, o, t }) => `<div class="tr"><b>${n}</b><div>${o.map((x, i) => `<button data-k="${k}" data-v="${i - 1}" aria-pressed="${tune[0][k] === i - 1}">${x}${adv.k === k && adv.v === i - 1 ? '<small>Scout pick</small>' : ''}</button>`).join('')}</div>${tune[0][k] ? `<p>${t[tune[0][k] + 1]}</p>` : ''}</div>`).join(''); $('#adv').textContent = muRes && adv.k ? 'Scout pick is marked below.' : !adv.k ? 'Scout pick: keep it as it is. No single change measures better.' : `${muRes ? 'Scout pick' : 'Hunch'}: ${P.TUNE.find(t => t.k === adv.k).n} ${P.TUNE.find(t => t.k === adv.k).o[adv.v + 1].toLowerCase()}, ${adv.why.charAt(0).toLowerCase() + adv.why.slice(1)}`; click('#tune button', b => { tune[0] = { ...prev, [b.dataset.k]: +b.dataset.v }; tuneUI(); }); }
@@ -220,11 +240,11 @@ let hist = [], rep = null; const snap = s => ({ x: s.x, z: s.z, vx: s.vx, vz: s.
 const viewOf = s => { const o = Object.create(s); o.x = s.rx ?? s.x; o.z = s.rz ?? s.z; return o; };
 function replay() { if (F.cause !== 'burst') { rep = null; return fin.replay(); } fin.clearCaption(); const L = F.tops.find(t => !t.alive), W2 = F.tops.find(t => t !== L), T0 = F.t; mode = 'replay'; rep = { t: T0 - .95, end: T0 + 1.0, T0, ev: F.events.findIndex(e => e.t > T0 - .95), L, W2, a: Math.atan2(L.z, L.x) + (L.out === 'ringout' ? 2.5 : 1.35) }; if (rep.ev < 0) rep.ev = F.events.length; rigs.forEach(r => r.reset()); pop.visible = false; cut = true; show('rep'); audio.spin(0, .2); audio.spin(1, 0); }
 function stepReplay(dt) { if (!rep) return fin.step(dt); const p = rep.t; rep.t += dt * (rep.t > rep.T0 - .12 && rep.t < rep.T0 + .35 ? .2 : .5); const g = rep.t - p; let h = hist.at(-1), h0 = h, q = 0; for (let i = 1; i < hist.length; i++) if (hist[i].t >= rep.t) { h = hist[i]; h0 = hist[i - 1]; q = cl((rep.t - h0.t) / (h.t - h0.t || 1)); break; } rigs.forEach((r, i) => { const a = h0.s[i], b = h.s[i], o = { ...b, x: lerp(a.x, b.x, q), z: lerp(a.z, b.z, q), T: 9 }; if (rep.t >= rep.T0) o.alive = F.tops[i].alive; else o.alive = true; o.out = F.tops[i].out; r.fight(o, g, clock); });
-  while (rep.ev < F.events.length && F.events[rep.ev].t <= rep.t) { const e = F.events[rep.ev++], y = K.BOWL(Math.hypot(e.x, e.z)); if (e.k === 'hit') { const k = Math.atan2(e.nz, e.nx); sparks.userData.emit(e.x, y + .2, e.z, 26, k + 1.57); sparks.userData.emit(e.x, y + .2, e.z, 18, k - 1.57); hitL.position.set(e.x, y + .5, e.z); hitI = 60; audio.play('hit2', .8, .5); } else if (e.k === 'burst' || e.k === 'ringout') { sparks.userData.emit(e.x, y + .3, e.z, 70); hitI = 110; hitL.position.set(e.x, y + .6, e.z); shake = .2; audio.play('big0', 1, .6); dress.cheer(1.2); } }
+  while (rep.ev < F.events.length && F.events[rep.ev].t <= rep.t) { const e = F.events[rep.ev++], y = K.BOWL(Math.hypot(e.x, e.z)); if (e.k === 'hit') { const k = Math.atan2(e.nz, e.nx); impact(e, y, .85); sparks.userData.emit(e.x, y + .2, e.z, 26, k + 1.57); sparks.userData.emit(e.x, y + .2, e.z, 18, k - 1.57); hitL.position.set(e.x, y + .5, e.z); hitI = 60; audio.play('hit2', .8, .5); } else if (e.k === 'burst' || e.k === 'ringout') { impact(e, y, 1.5); sparks.userData.emit(e.x, y + .3, e.z, 70); hitI = 110; hitL.position.set(e.x, y + .6, e.z); shake = .2; audio.play('big0', 1, .6); dress.cheer(1.2); } }
   sparks.userData.tick(g * 1.2); const l = h.s[rep.L.i], a = rep.a + (rep.t - rep.T0) * .35, D = cam.aspect < 1 ? 6.4 : 4.6; wp.set(l.x + Math.cos(a) * D, K.BOWL(Math.hypot(l.x, l.z)) + 1.0, l.z + Math.sin(a) * D); wt.set(l.x * .92, K.BOWL(Math.hypot(l.x, l.z)) + .15, l.z * .92); if (rep.t > rep.end) finish(); }
 $('#rep').onclick = () => mode === 'replay' && finish();
 // spin out and ring out replays, and the edge catch teeter, live in finish.js
-const fin = makeFinish({ K, cam, wp, wt, sparks, hitL, audio, dress, ringAt, scratch, finish, show, pop, feed: (i, t) => feed(i, t), names: () => [me.name, foe.name], get F() { return F; }, get hist() { return hist; }, get rigs() { return rigs; }, get clock() { return clock; }, set mode(v) { mode = v; }, fx: { set slow(v) { slow = v; }, set zoom(v) { zoom = v; }, set hitI(v) { hitI = v; }, set shake(v) { shake = v; }, set flash(v) { flash = v; }, set cut(v) { cut = v; } } });
+const fin = makeFinish({ K, impact, cam, wp, wt, sparks, hitL, audio, dress, ringAt, scratch, finish, show, pop, feed: (i, t) => feed(i, t), names: () => [me.name, foe.name], get F() { return F; }, get hist() { return hist; }, get rigs() { return rigs; }, get clock() { return clock; }, set mode(v) { mode = v; }, fx: { set slow(v) { slow = v; }, set zoom(v) { zoom = v; }, set hitI(v) { hitI = v; }, set shake(v) { shake = v; }, set flash(v) { flash = v; }, set cut(v) { cut = v; } } });
 function launch(l) { const mine = { ...l, pos: aim.pos, tilt: aim.tilt }; if (ON.live()) { mode = 'wait'; pull = 1; gunT = 9; audio.play('rip', .7); vib(20); show('hud'); return ON.rip(mine, round, tune[0]); } hist = []; seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0; const R = S.mulberry(seed ^ 77), rivalLaunch = S.cpuLaunch(R, foe.skill); F = S.createFight([{ type: me.build, tune: tune[0], launch: mine }, { type: foe.build, tune: tune[1], launch: rivalLaunch }], seed, AR.bowl); F.launch = mine; F.rivalLaunch = rivalLaunch; go(l); }
 // a live round: the server sent seed, both launches and the whole track. Your top is always index 0 here.
 function netFight(m, mine) { hist = []; seed = m.seed; const a = m.entries[m.seat], b = m.entries[1 - m.seat]; tune[1] = { ...b.tune }; F = S.createFight([{ type: me.build, tune: a.tune, launch: mine }, { type: foe.build, tune: b.tune, launch: b.launch }], m.seed, AR.bowl); F.net = { m, flip: m.seat === 1, ev: 0 }; F.launch = mine; F.rivalLaunch = b.launch; netStep(F, 0); go(mine); }
@@ -245,8 +265,14 @@ const feed = (i, t) => { const e = $('#f' + i), a = e.classList.contains('go3');
 const cheerWin = i => { dress.cheer(1.25); audio.play('cheer', i === 1 ? 1 : .7); };
 let lastBig = -9; const big = ['POW!', 'BANG!', 'CRACK!', 'CLANG!'];
 function onEvent(e) { const y = K.BOWL(Math.hypot(e.x, e.z)), pan = cl(e.x / 6, -.7, .7);
-  if (e.k === 'hit') { const p = cl(e.p / 1.5, .1, 1.6), a = Math.atan2(e.nz, e.nx), B = (e.crit && e.p > .9) || e.dash || e.p > 2.2; log.hits[e.by]++; if (B) log.big[e.by]++; sparks.userData.emit(e.x, y + .2, e.z, 8 + p * 22 | 0, a + Math.PI / 2); sparks.userData.emit(e.x, y + .2, e.z, 4 + p * 12 | 0, a - Math.PI / 2); shake = Math.max(shake, p * .11); hitL.position.set(e.x, y + .5, e.z); hitI = Math.max(hitI, 14 + 46 * p); ringAt(e.x, y - .5, e.z, 1 + p * 1.5); dress.pulse(e.x, e.z, p); scratch(e.x, e.z, a, p);
-    if (B) { audio.big(pan); say(big[Math.random() * 4 | 0], e.x, y + 1.7, e.z, .85 + p * .3); if (clock - lastBig > 1.6) { lastBig = clock; slow = .16; lines = .7; zoom = .88; fovK = .6; dress.cheer(.75); audio.play('ooh', .5, .95 + Math.random() * .1); } shake = .26; ringAt(e.x, y + .3, e.z, 2.6); vib(25); } else audio.hit(p, pan); }
+  if (e.k === 'hit') { const p = cl(e.p / 1.5, .1, 1.6), a = Math.atan2(e.nz, e.nx), B = (e.crit && e.p > .9) || e.dash || e.p > 2.2; if (!reduce) for (let i=0; i<2; i++) {
+      const rig = rigs[i];
+      rig.knx = e.nx; rig.knz = e.nz;
+      rig.kick = (i ? 1 : -1) * (e.by === i ? .11 : .24) * p;
+      rig.recoil = .32;
+    }
+    log.hits[e.by]++; if (B) log.big[e.by]++; sparks.userData.emit(e.x, y + .2, e.z, 8 + p * 22 | 0, a + Math.PI / 2); sparks.userData.emit(e.x, y + .2, e.z, 4 + p * 12 | 0, a - Math.PI / 2); shake = Math.max(shake, p * .11); hitL.position.set(e.x, y + .5, e.z); hitI = Math.max(hitI, 14 + 46 * p); ringAt(e.x, y - .5, e.z, 1 + p * 1.5); dress.pulse(e.x, e.z, p); scratch(e.x, e.z, a, p);
+    if (B) { impact(e, y, .7 + p * .35); audio.big(pan); say(big[Math.random() * 4 | 0], e.x, y + 1.7, e.z, .85 + p * .3); if (clock - lastBig > 1.6) { lastBig = clock; slow = .16; lines = .7; zoom = .88; fovK = .6; dress.cheer(.75); audio.play('ooh', .5, .95 + Math.random() * .1); } shake = .26; ringAt(e.x, y + .3, e.z, 2.6); vib(25); } else audio.hit(p, pan); }
   else if (e.k === 'discharge') { rigs[e.i].boost = 1.6; feed(e.i, P.PART.kern[F.tops[e.i].b.kern].n + ' unleashed'); dress.cheer(.8); slow = .22; flash = .55; lines = 1; fovK = 1; audio.play('thunder'); strike([e.x + 2, 12, e.z - 2], [e.x, y + .5, e.z], .1); ringAt(e.x, y - .4, e.z, 3.4); }
   else if (e.k === 'lunge') rigs[e.i].boost = Math.max(rigs[e.i].boost, .55);
   else if (e.k === 'edge') fin.edge(e);
@@ -256,8 +282,8 @@ function onEvent(e) { const y = K.BOWL(Math.hypot(e.x, e.z)), pan = cl(e.x / 6, 
   else if (e.k === 'surge') { rigs[e.i].boost = 1.2; flash = .8; feed(e.i, 'Lightning surge'); dress.cheer(.7); audio.play('thunder'); strike([e.x - 3, 13, e.z - 3], [e.x, y + .5, e.z], .12); hitL.position.set(e.x, y + 1, e.z); hitI = 90; }
   else if (e.k === 'save') { feed(e.i, 'Caught itself'); dress.cheer(.9); audio.play('ooh', .7); rigs[e.i].boost = 1; }
   else if (e.k === 'rim') { audio.hit(.12, pan); sparks.userData.emit(e.x, y + .1, e.z, 6); dress.pulse(e.x, e.z, .5); }
-  else if (e.k === 'burst') { say('BURST!', e.x, y + 2.1, e.z, 1.35, '#ee4f1c', true); sparks.userData.emit(e.x, y + .3, e.z, 90); audio.play('burst'); audio.dip(.3, .9); cheerWin(e.i); flash = 1; slow = 1.1; shake = .5; lines = 1; zoom = .7; hitI = 120; hitL.position.set(e.x, y + .6, e.z); ringAt(e.x, y, e.z, 3.6); strike([e.x + 3, 13, e.z + 1], [e.x, y, e.z], .14); vib([40, 30, 80]); }
-  else if (e.k === 'ringout') { say('RING OUT!', e.x * .7, y + 1.7, e.z * .7, 1.3, undefined, true); audio.big(pan); audio.play('thunder', .7); cheerWin(e.i); dress.pulse(e.x, e.z, 3); flash = 1; slow = 1; shake = .45; lines = 1; zoom = .85; vib([40, 30, 80]); }
+  else if (e.k === 'burst') { impact(e, y, 1.65); say('BURST!', e.x, y + 2.1, e.z, 1.35, '#ee4f1c', true); sparks.userData.emit(e.x, y + .3, e.z, 90); audio.play('burst'); audio.dip(.3, .9); cheerWin(e.i); flash = 1; slow = 1.1; shake = .5; lines = 1; zoom = .7; hitI = 120; hitL.position.set(e.x, y + .6, e.z); ringAt(e.x, y, e.z, 3.6); strike([e.x + 3, 13, e.z + 1], [e.x, y, e.z], .14); vib([40, 30, 80]); }
+  else if (e.k === 'ringout') { impact(e, y, 1.25); say('RING OUT!', e.x * .7, y + 1.7, e.z * .7, 1.3, undefined, true); audio.big(pan); audio.play('thunder', .7); cheerWin(e.i); dress.pulse(e.x, e.z, 3); flash = 1; slow = 1; shake = .45; lines = 1; zoom = .85; vib([40, 30, 80]); }
   else if (e.k === 'spinout') { say('SPIN OUT!', e.x, y + 1.9, e.z, 1.2, '#a9e9e0', true); audio.hit(.8, pan); cheerWin(e.i); slow = .6; zoom = .8; } }
 const lossWhy = { burst: 'A burst gives them 2 points. A tight clamp adds 16% burst guard.', ringout: 'A ring out gives them 2 points. Defense keeps you in the bowl; a loose clamp adds 5%.', spinout: 'Every hit and the floor cost spin. Outside weight or a round tip spins longer.' };
 const causeTxt = { spinout: ['You out-spun them.', 'You ran out of spin first.'], ringout: ['Clean knockout over the rim.', 'You were knocked over the rim.'], burst: ['Their top came apart.', 'Your top burst open.'] };
@@ -304,6 +330,8 @@ const lc = $('#lines'), lg = lc.getContext('2d');
 function drawLines() { const w = lc.width, h = lc.height; lg.setTransform(1, 0, 0, 1, 0, 0); lg.clearRect(0, 0, w, h); lg.translate(w / 2, h * .48); lg.fillStyle = '#f4fffb'; const R = Math.hypot(w, h) / 2; for (let i = 0; i < 46; i++) { const a = Math.random() * 6.283, d = .006 + Math.random() * .022, r = R * (.62 + Math.random() * .25); lg.beginPath(); lg.moveTo(Math.cos(a) * r, Math.sin(a) * r); lg.lineTo(Math.cos(a - d) * R * 1.1, Math.sin(a - d) * R * 1.1); lg.lineTo(Math.cos(a + d) * R * 1.1, Math.sin(a + d) * R * 1.1); lg.fill(); } }
 let lw = 0; function size() { ren.setPixelRatio(PR); ren.setSize(innerWidth, innerHeight, false); comp.setPixelRatio(PR); comp.setSize(innerWidth, innerHeight); bloom.resolution.set(innerWidth / 2, innerHeight / 2); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); lc.width = innerWidth >> 1; lc.height = innerHeight >> 1; } addEventListener('resize', size);
 let flashO = -1; const flashE = $('#flash'), gb = [1, 1], hudE = [0, 1].map(i => [$('#s' + i), $('#g' + i), $('#c' + i)]), hudV = [[], []], clkE = $('#clk'), setX = (i, j, v) => { v = Math.round(v * 500); if (hudV[i][j] !== v) { hudV[i][j] = v; hudE[i][j].style.transform = `scaleX(${v / 500})`; } }, popV = new T.Vector3();
+const lensPoint = new T.Vector3();
+let clearance = 0;
 function frame(dt) { clock += dt; const port = cam.aspect < 1, far = port ? 1.5 : 1, L = 3.5;
   if (stop > 0) { stop -= dt; ts = .04; } else if (slow > 0) { slow -= dt; ts = .28; } else ts = Math.min(1, ts + dt * 5); const g = dt * ts; let k = 1 - Math.exp(-dt * 5);
   if (inHall) { dropT += dt; const d = dropT, f = d < .32 ? 1 - (d / .32) ** 2 : 0; if (d - dt < .32 && d >= .32) { audio.play('lock', .9); shake = .16; hall.spark.intensity = 70; sparks.userData.emit(0, -.8, 0, 26); } hall.spark.intensity *= Math.exp(-dt * 8); if (show3) { show3.idle(dt, mode === 'shop' ? .35 : .6); if (mode === 'shop') show3.pose(dt, dropT < .5 ? 'join' : view, sel); hall.holo(mode === 'shop' && view === 'part' ? 1 : 0); show3.g.position.set(0, f * 5, 0); show3.aura.userData.tick(clock, mode === 'start' ? cl(1.1 - d * .9) : 0); } hall.tick(clock, flash, dt); hall.snow(dt, clock); gHit *= Math.exp(-dt * 5); if (gOpen >= 0) gOpen += dt; hall.crate(mode === 'gift' || mode === 'crate' ? { k: gOpen >= 0 ? cl(gOpen / 1.3) || .001 : 0, hit: gHit, t: clock } : gift ? 0 : null); if (gOpen < 0) shake = Math.max(shake, gHit * .12);
@@ -338,12 +366,26 @@ function frame(dt) { clock += dt; const port = cam.aspect < 1, far = port ? 1.5 
     k = rip.view(wp, wt, k, port, dt);
     if (Math.random() < dt * AR.zap && !flash) { flash = .6; const r = scene.userData.arena.userData.rods, q = r[Math.random() * r.length | 0]; strike([q[0] + 3, 15, q[2] - 2], [q[0], q[1] + .9, q[2]], .11); if (mode === 'fight' || mode === 'aim') audio.play('thunder', .35); } }
   mark.forEach((m, i) => { const r = rigs[i]; m.visible = !inHall && !!r && (mode === 'fight' || mode === 'aim' || mode === 'replay') && !r.dead; if (m.visible) { const q = Math.hypot(r.g.position.x, r.g.position.z); m.position.set(r.g.position.x, K.BOWL(q) - .86, r.g.position.z); const sl = .13 * q / 5.4; m.rotation.set(-r.g.position.z / (q || 1) * sl, 0, r.g.position.x / (q || 1) * sl); } });
+  shock.tick(mode === 'replay' ? dt*.45 : Math.max(g, dt*.56));
   rings.forEach(m => { const u = m.userData; if (!m.visible) return; u.t += dt; const q = u.t / .38; if (q >= 1) { m.visible = false; return; } const s = u.s * (1 - (1 - q) ** 3); m.scale.set(s, s, 1); m.material.opacity = (1 - q) ** 2 * .55; });
   bolts.forEach(m => { const u = m.userData; if (!m.visible) return; u.t += dt; m.material.opacity = u.t < .05 || (u.t > .09 && u.t < .16) ? 1 : cl(.5 - u.t); if (u.t > .4) m.visible = false; });
   hitI *= Math.exp(-dt * 11); hitL.intensity = Math.min(hitI * .32, 30); fovK *= Math.exp(-dt * 5); const bf = 40 - (reduce ? 0 : fovK * 5); if (Math.abs(cam.fov - bf) > .02) { cam.fov = bf; cam.updateProjectionMatrix(); }
   rip.lens(cam);
   if (window.__cam) { window.__cam(wp, wt, dt); k = 1; cut = false; }
   zoom += (1 - zoom) * Math.min(1, dt * 1.6); if (cut) { cut = false; cp.copy(wp).multiplyScalar(1.25); ct.copy(wt); } cp.lerp(wp, k); ct.lerp(wt, k); shake *= Math.exp(-dt * 7); cam.position.copy(cp); if (!reduce) { cam.position.x += (Math.random() - .5) * shake; cam.position.y += (Math.random() - .5) * shake; } cam.lookAt(ct);
+  // A portrait lens can lose the outside rim of a top on a fast break.
+  // Use the actual camera axes so a chase along the lens stays close.
+  if (mode === 'fight' && !F.over && !rip.fov) {
+    cam.updateMatrixWorld();
+    const half = Math.tan(cam.fov * Math.PI / 360);
+    let retreat = 0;
+    for (const rig of rigs) {
+      lensPoint.copy(rig.g.position).applyMatrix4(cam.matrixWorldInverse);
+      retreat = Math.max(retreat, lensPoint.z + Math.max((Math.abs(lensPoint.x)+1.35)/(half*cam.aspect), (Math.abs(lensPoint.y)+1.1)/(half*.78)));
+    }
+    clearance = Math.max(retreat, clearance * Math.exp(-dt*3.5));
+    cam.translateZ(clearance);
+  } else clearance = 0;
   flash = Math.max(0, flash - dt * 2.4); scene.environmentIntensity = 1 + flash * .55; { const o = reduce ? 0 : Math.round(flash * 160) / 1000; if (o !== flashO) { flashO = o; flashE.style.opacity = o; } }
   if (lines > 0) { if (lines === 1) lw = 0; if (!reduce && (lw -= dt) <= 0) { drawLines(); lw = .05; } lines = Math.max(0, lines - dt * 3.2); lc.style.opacity = reduce ? 0 : cl(lines * 1.3) * .85; if (lines === 1) lines = .99; }
   popT += dt; if (pop.visible) { const a = popT, s = (a < .09 ? a / .09 * 1.35 : a < .18 ? lerp(1.35, 1, (a - .09) / .09) : 1 + (a - .18) * .1) * popS * (port ? 2.0 : 1.7) * cam.position.distanceTo(pop.position) / 9; pop.scale.set(1.72 * s, s, 1); const v = popV.copy(pop.position).project(cam), dd = cam.position.distanceTo(pop.position), hh = Math.tan(cam.fov * Math.PI / 360) * dd, my = Math.max(0, .7 - s * .5 / hh), mx = Math.max(0, .97 - .86 * s / (hh * cam.aspect)); if (Math.abs(v.x) > mx || v.y > my || v.y < -my) { v.x = cl(v.x, -mx, mx); v.y = cl(v.y, -my, my); pop.position.copy(v.unproject(cam)); } pop.material.opacity = cl((.95 - a) * 5); if (a > .95) pop.visible = false; }
@@ -383,7 +425,7 @@ async function compileFor(s) { if (window.__skip) return; ren.setRenderTarget(bl
 const draw1 = s => { if (window.__skip) return; rp.scene = s; bloomOn ? comp.render() : ren.render(s, cam); };
 const show1 = o => { const L = []; o.traverse(m => { L.push([m, m.visible, m.frustumCulled]); m.visible = true; m.frustumCulled = false; }); return () => L.forEach(([m, v, f]) => { m.visible = v; m.frustumCulled = f; }); };
 // draw everything once behind a cover, so nothing compiles or uploads later in a fight
-async function warmScenes() { const r = new Rig(S.fullSet('aanval')); r.aura.userData.tick(0, 1); r.blur.userData.tick(0, .5); pop.material.map = word('POW!'); const r2 = new Rig(S.fullSet('balans'), hall.scene); r2.aura.userData.tick(0, 1);
+async function warmScenes() { const r = new Rig({ ...S.fullSet('aanval'), fin: L.get('paint.blackice').c }); r.aura.userData.tick(0, 1); r.blur.userData.tick(0, .5); pop.material.map = word('POW!'); const r2 = new Rig({ ...S.fullSet('balans'), fin: L.get('paint.blackice').c }, hall.scene); r2.aura.userData.tick(0, 1);
   setRigs(me.build, P.RIVALS[0].build); rip.aim(); rip.tick(.016, .016, 'aim', null, rigs, 0); rip.view(wp, wt, 1, cam.aspect < 1, .016);
   const u1 = show1(scene); cam.position.set(6, 5, 9); cam.lookAt(0, 0, 0); const cs = [sparks.clone(), pop.clone()]; hall.scene.add(...cs); const u2 = show1(hall.scene);
   await Promise.all([compileFor(scene), compileFor(hall.scene)]); hall.scene.remove(...cs);
