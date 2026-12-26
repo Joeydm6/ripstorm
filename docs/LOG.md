@@ -2,6 +2,10 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Eighth personal portrait, 26 December
+
+The last gift used the generic builder. Added the teal portrait and verified all eight gift IDs resolve to distinct files in the offline cache list. Checked both gift orientations, played a round, reloaded and inspected the exported card in Chromium. The private data check passed. Group feedback and native phone sharing remain open.
+
 ## Cobalt portrait revision, 26 December
 
 Clearer references showed short curls, a closer beard and rectangular glasses. Replaced the portrait in place and refreshed the offline cache. Verified the existing gift, a round, reload and exported card in Chromium. The glasses and hair fit the crop.
