@@ -111,8 +111,12 @@ export class Rip {
     document.head.append(st); const pad = this.pad; this.bar = document.createElement('div'); this.bar.id = 'pw'; this.bar.innerHTML = '<i></i>'; this.lab = document.createElement('div'); this.lab.id = 'pwl'; this.bar.innerHTML = '<i></i><b></b>'; const lane = document.createElement('div'); lane.id = 'lane'; lane.innerHTML = '<i></i><i></i><i></i>'; const gh = document.createElement('div'); gh.id = 'ghost'; this.res = document.createElement('div'); this.res.id = 'rres'; document.body.append(this.res);
     pad.append(lane, gh, this.bar, this.lab); this.fill = this.bar.firstChild; this.meter(0, 1, false); }
   // after the release: one grade, the two numbers and the one thing to do better
-  report(l) { const p = Math.round(l.power * 100), st = Math.round(l.straight * 100), g = l.straight < .6 ? 'Crooked rip' : l.power > .9 && l.straight > .85 ? 'Perfect rip' : l.power > .72 ? 'Strong rip' : l.power > .48 ? 'Fair rip' : 'Weak rip';
-    const tip = l.travel < .6 ? 'Pull all the way down the lane' : l.straight < .7 ? 'Keep your thumb inside the lane' : l.power < .9 ? 'Faster: one quick flick, no drag' : 'Spin to win';
+  feedback(l) { const grade = l.straight < .6 ? 'Crooked rip' : l.power > .9 && l.straight > .85 ? 'Perfect rip' : l.power > .72 ? 'Strong rip' : l.power > .48 ? 'Fair rip' : 'Weak rip';
+    const tip = l.travel < .6 ? 'Pull all the way down the lane' : l.straight < .7 ? 'Keep your thumb inside the lane' : l.power < .9 ? 'Faster: one quick flick, no drag' : 'That launch is ready for a rival.';
+    return { grade, tip };
+  }
+  report(l) {
+    const { grade: g, tip } = this.feedback(l), p = Math.round(l.power * 100), st = Math.round(l.straight * 100);
     this.res.innerHTML = `<b>${g}</b><span>Power ${p}%  ·  Straight ${st}%</span><small>${tip}</small>`; this.res.classList.toggle('low', l.power <= .48 || l.straight < .6); this.res.classList.add('on'); clearTimeout(this.rt); this.rt = setTimeout(() => this.res.classList.remove('on'), 1900); }
   // the swipe as numbers: peak speed over a short window, so a slow start costs nothing; travel and drift out of the lane
   result() { const s = this.last; if (!s) return { power: .8, straight: .8, travel: 1 }; return { power: this.pw, straight: this.crook, travel: s.trav }; }

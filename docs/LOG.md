@@ -2,6 +2,14 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## First launch and scout, 26 December
+
+Found that Attack was offered first against a defensive opener. In 400 seeded rounds per starter at 80% power and 85% straightness, Attack won 32% and Balance 64.75% in the default bowl. A second run on Mara's home Reef gave 37% and 61.25%. These are sample round rates. Gift selection uses a separate list.
+
+Changed the regular starter order to lead with Balance. Added repeatable practice with the same swipe and feedback as a real launch. The scout compares one change with the current setup, updates the estimate on manual changes and offers undo. Gift lookup now overlaps graphics warm-up.
+
+Tested with python tools/first_match.py in Chromium. Reviewed screenshots, shortened a clipped landscape instruction and replaced contradictory matchup labels. Retested practice, retry and both exits at 390 × 844 and 844 × 390. Player state stayed identical. Applied and undid the recommendation, replaced a manual change and finished a match against Mara with one win credited. npm run perf sampled 166 draw calls, 530k triangles and zero new shader links in the fight. Physical phones, 4G, speaker sound, trailer playback and the effect on gift loading time remain unverified.
+
 ## Cases, rivals and eight friends, 26 December
 
 The workshop played a servo over the click and hid the comparison below the fold. Browsing now plays the click alone. Six stats with signed changes and four bench results fit above the action row. Checked portrait and landscape layouts from 320 × 568 to 780 × 390. The tour now uses a dedicated loopback server and UTF-8 output on Windows.

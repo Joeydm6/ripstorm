@@ -21,8 +21,8 @@ Offer a forgiving starter, explain Mara's defense before selection and preserve 
 
 Done when:
 - [ ] A newcomer can choose a top, practise, launch and explain the first result without help.
-- [ ] Practice is repeatable in both orientations without spending scrap, awarding XP or affecting records.
-- [ ] A measured recommendation can be applied and undone in one tap without stacking changes.
+- [x] Practice is repeatable in both orientations without spending scrap, awarding XP or affecting records.
+- [x] A measured recommendation can be applied and undone in one tap without stacking changes.
 - [ ] After a loss, show the deciding moment and offer a relevant part to test against that rival with identical seeds. Show the difference in estimated odds and the trade-off.
 - [ ] A first win leads to fitting the earned part and trying it in another match.
 

@@ -117,7 +117,7 @@ const vib = n => { if (me.set.vib) navigator.vibrate?.(n); };
 function applySet() { audio.vol.music = me.set.music / 100; audio.vol.sfx = me.set.sfx / 100; audio.apply(); const g = me.set.gfx; PR = Math.min(devicePixelRatio || 1, g === 'low' ? 1.25 : 2); bloomOn = g !== 'low'; size(); if (warmed.size && !warmed.has(bloomOn ? 'bloom' : 'direct')) warmScenes(); }
 
 /* ---------- state ---------- */
-let mode = 'boot', foe = P.RIVALS[0], rigs = [], show3 = null, F = null, clock = 0, acc = 0, evi = 0, ts = 1, stop = 0, slow = 0, shake = 0, flash = 0, lines = 0, endT = 0, vsT = 0, pts = [0, 0], tune = [{}, {}], prev = {}, round = 1, orbit = .5, zoom = 1, seed = 1, fpsN = 0, fpsT = 0, sel = 'slagring', pick = 0, exT = 0, dropT = 9, dropFrom = null, log = null, inHall = false, hOrb = .4, hOrbT = .4;
+let mode = 'boot', foe = P.RIVALS[0], rigs = [], show3 = null, F = null, clock = 0, acc = 0, evi = 0, ts = 1, stop = 0, slow = 0, shake = 0, flash = 0, lines = 0, endT = 0, vsT = 0, pts = [0, 0], tune = [{}, {}], prev = {}, round = 1, orbit = .5, zoom = 1, seed = 1, fpsN = 0, fpsT = 0, sel = 'slagring', pick = 0, exT = 0, dropT = 9, dropFrom = null, log = null, inHall = false, hOrb = .4, hOrbT = .4, practice = false;
 const cp = new T.Vector3(0, 4, 9), ct = new T.Vector3(), wp = new T.Vector3(), wt = new T.Vector3(), aim = { pos: 0, tilt: .35 };
 const show = (...ids) => { document.querySelectorAll('.scr').forEach(e => e.classList.toggle('on', ids.includes(e.id))); if (!ids.includes('hud')) document.getElementById('rres')?.classList.remove('on'); };
 function setHall(v) { if (inHall === v) return; inHall = v; const s = v ? hall.scene : scene; rp.scene = s; s.add(sparks); s.add(pop); cut = true; }
@@ -130,7 +130,12 @@ const bars = (b, cmp) => { const o = cmp && Object.fromEntries(P.uiStats(cmp)); 
 function top0() { document.querySelectorAll('.who').forEach(e => e.innerHTML = `<b>${esc(me.name)}</b><span>Level ${level()}${title() ? ` · <i class="ttl">${esc(title())}</i>` : ''}</span>${R.xpBar(me.xp)}`); document.querySelectorAll('.scrap').forEach(e => e.innerHTML = `<b>${me.scrap}</b><span>Scrap</span>`); }
 
 /* ---------- first choice: a slow walk around four tops ---------- */
-const STARTERS = [['aanval', 'Hunts, hits and finishes fast.'], ['verdediging', 'Takes the hit and stays standing.'], ['uithouding', 'Outlasts everything on the platform.'], ['balans', 'No weak side, no bad matchup.']];
+const STARTERS = [
+  ['balans', 'Good first pick. Hits hard and holds its ground.'],
+  ['aanval', 'Hits hard. A tough start against Mara’s defense.'],
+  ['verdediging', 'Holds the rim. Beat Mara with a stronger launch.'],
+  ['uithouding', 'Spins longer. Strong against Mara’s defense.']
+];
 function starter(d = 0) { mode = 'start'; setHall(true); pick = (pick + d + 4) % 4; const [t, l] = STARTERS[pick]; stage(S.fullSet(t), true); if (d) hOrbT += d * 1.7; exT = 0; const y = S.TYPES[t]; $('#sn').textContent = y.name; $('#sc').textContent = y.style; $('#sl').textContent = l; $('#ss').innerHTML = bars(S.fullSet(t)); $('#sd').innerHTML = STARTERS.map((_, i) => `<i class="${i === pick ? 'o' : ''}"></i>`).join(''); const n = $('#sn'); n.classList.remove('in'); void n.offsetWidth; n.classList.add('in'); show('start'); audio.music('menu'); }
 const turn = d => gift ? giftPick(d) : starter(d); click('#sp', () => turn(-1)); click('#sx', () => turn(1));
 click('#sgo', () => { if (gift) giftTake(); else { const t = STARTERS[pick][0]; me.build = S.fullSet(t); me.top = S.TYPES[t].name; S.SLOTS.forEach(s => me.owned[s] = [t]); me.started = true; } store(); audio.play('lock', 1); flash = 1; strikeHall(); setTimeout(home, 650); show(); });
@@ -165,6 +170,7 @@ const owner = id => P.RIVALS.find(r => homeOf(r) === id);
 const unlocked = id => id === 'platform' || !!me.riv[owner(id)?.id]?.w;
 const venue = () => Object.hasOwn(ARENAS, me.arena) && unlocked(me.arena) ? me.arena : '';
 function rivals() {
+  practice = false;
   mode = 'panel';
   $('#venue').innerHTML = `Arena <b>${ARENAS[venue()]?.name || 'Rival home'}</b> Change &rsaquo;`;
   $('#rl').innerHTML = P.RIVALS.map((r, i) => {
@@ -173,6 +179,12 @@ function rivals() {
   }).join('');
   show('rivals'); click('#rl button', b => start(P.RIVALS[+b.dataset.r]));
 }
+function practiceLaunch() {
+  practice = true; foe = P.RIVALS[0]; round = 1; pts = [0, 0]; AR.use('platform'); setHall(false); setRigs(me.build, foe.build);
+  $('#yn').textContent = me.name; $('#rv').textContent = 'Practice'; $('#clk').textContent = 'TRY';
+  aimUp();
+}
+click('#practice', practiceLaunch);
 let previewId, beforePreview, returnFromArena;
 function previewArena(id) {
   previewId = id;
@@ -204,16 +216,40 @@ function start(r) { $('#eRe').textContent = ON.inCup() ? 'Back to bracket' : 'Re
 function versus() { mode = 'vs'; vsT = 0; F = null; rigs.forEach(r => r.reset()); $('#va').textContent = me.top; $('#vb').textContent = foe.top; $('#vc').innerHTML = esc(me.name) + (title() ? `<small>${esc(title())}</small>` : ''); tint(null); $('#vd').textContent = foe.title ? foe.name + ' / ' + foe.title : foe.name; $('#rv').textContent = foe.name; $('#yn').textContent = me.name; show('vs'); audio.music('battle'); audio.crowd(.32); dress.board(me.name, foe.name, 0, 0); dress.cheer(1.1); audio.play('cheer', .6); audio.play('big1', .7); flash = .7; }
 
 /* ---------- scouting and tuning ---------- */
-function tuneUI() { const c = P.scout(me.build, foe.build), best = muRes && muRes.slice().sort((x, y) => y.match - x.match || y.win - x.win)[0], adv = best ? (best.k ? { k: best.k, v: best.v, why: `measured best, ${Math.round(best.win * 100)}% of rounds against ${foe.name}.` } : { k: '', v: 0, why: '' }) : c.pick; $('#tune').innerHTML = P.TUNE.map(({ k, n, o, t }) => `<div class="tr"><b>${n}</b><div>${o.map((x, i) => `<button data-k="${k}" data-v="${i - 1}" aria-pressed="${tune[0][k] === i - 1}">${x}${adv.k === k && adv.v === i - 1 ? '<small>Scout pick</small>' : ''}</button>`).join('')}</div>${tune[0][k] ? `<p>${t[tune[0][k] + 1]}</p>` : ''}</div>`).join(''); $('#adv').textContent = muRes && adv.k ? 'Scout pick is marked below.' : !adv.k ? 'Scout pick: keep it as it is. No single change measures better.' : `${muRes ? 'Scout pick' : 'Hunch'}: ${P.TUNE.find(t => t.k === adv.k).n} ${P.TUNE.find(t => t.k === adv.k).o[adv.v + 1].toLowerCase()}, ${adv.why.charAt(0).toLowerCase() + adv.why.slice(1)}`; click('#tune button', b => { tune[0] = { ...prev, [b.dataset.k]: +b.dataset.v }; tuneUI(); }); }
+function tuneUI() { const c = P.scout(me.build, foe.build), best = muRes && muRes.slice().sort((x, y) => y.match - x.match || y.win - x.win)[0], adv = best ? (best.k ? { k: best.k, v: best.v, why: `measured best, ${Math.round(best.win * 100)}% of rounds against ${foe.name}.` } : { k: '', v: 0, why: '' }) : c.pick; $('#tune').innerHTML = P.TUNE.map(({ k, n, o, t }) => `<div class="tr"><b>${n}</b><div>${o.map((x, i) => `<button data-k="${k}" data-v="${i - 1}" aria-pressed="${tune[0][k] === i - 1}">${x}${adv.k === k && adv.v === i - 1 ? '<small>Scout pick</small>' : ''}</button>`).join('')}</div>${tune[0][k] ? `<p>${t[tune[0][k] + 1]}</p>` : ''}</div>`).join(''); $('#adv').textContent = muRes && adv.k ? 'Scout pick is marked below.' : !adv.k ? 'Scout pick: keep it as it is. No single change measures better.' : `${muRes ? 'Scout pick' : 'Hunch'}: ${P.TUNE.find(t => t.k === adv.k).n} ${P.TUNE.find(t => t.k === adv.k).o[adv.v + 1].toLowerCase()}, ${adv.why.charAt(0).toLowerCase() + adv.why.slice(1)}`; if (muRes) matchCard(); click('#tune button', b => { tune[0] = { ...prev, [b.dataset.k]: +b.dataset.v }; tuneUI(); }); }
 // The matchup card: the style rule in one line, then measured odds and the single change that helps most.
 let muRes = null, muKey = '';
-function matchCard() { const m = P.matchup(me.build, foe.build), r = muRes, cur = r && r.find(o => !o.k), best = r && r.slice().sort((x, y) => y.match - x.match || y.win - x.win)[0], pct = v => Math.round(v * 100) + '%';
+function matchCard() { const m = P.matchup(me.build, foe.build), r = muRes, baseOdds = r?.find(o => !o.k), cur = r?.find(o => o.k && tune[0][o.k] === o.v) || baseOdds, best = r && r.slice().sort((x, y) => y.match - x.match || y.win - x.win)[0], pct = v => Math.round(v * 100) + '%';
   const lv = !cur ? '' : cur.match < .35 ? 'bad' : cur.match > .65 ? 'good' : '', big = cur && Object.entries(cur.lost).sort((x, y) => y[1] - x[1])[0], lossW = { burst: 'bursts (2 points)', ringout: 'ring outs (2 points)', spinout: 'running out of spin' };
-  const el = $('#match'); el.className = lv; el.innerHTML = `<span class="tag">${lv === 'bad' ? 'Hard matchup' : lv === 'good' ? 'Good matchup' : cur ? 'Even matchup' : 'Matchup'}</span><b>${m.head}</b><p>${m.why}</p>` +
-    (cur ? `<p class="n">Measured with your usual pull: you win ${pct(cur.win)} of rounds, about ${pct(cur.match)} of matches${round > 1 ? ' from this score' : ''}.${cur.win < .6 && big ? ` Most losses: ${lossW[big[0]]}.` : ''}</p>` : '<p class="n">Measuring your odds…</p>') +
-    (best && best.k && best.match > cur.match + .03 ? `<p class="how">Best single change: <em>${P.TUNE.find(t => t.k === best.k).n} ${P.TUNE.find(t => t.k === best.k).o[best.v + 1].toLowerCase()}</em>, ${pct(best.win)} of rounds.${lv === 'bad' && m.counter ? ' In the workshop: ' + m.counter : ''}</p>` : lv === 'bad' && m.counter ? `<p class="how">In the workshop: ${m.counter}</p>` : ''); }
-function scoutRun() { const q = { me: me.build, foe: foe.build, prev: { ...prev }, ftune: tune[1], skill: foe.skill, bowl: AR.bowl, power: me.pwAvg ?? .8, straight: .85, pts: [...pts] }, k = JSON.stringify(q); if (k === muKey) return; muKey = k; muRes = null; matchCard();
-  const done = r => { if (muKey !== k) return; muRes = r; matchCard(); tuneUI(); }; try { if (!bench) { bench = new Worker('bench.js', { type: 'module' }); bench.w = {}; bench.onmessage = e => { bench.w[e.data.id]?.(e.data.r); delete bench.w[e.data.id]; }; bench.onerror = () => { bench.bad = true; }; } if (bench.bad) throw 0; const id = ++benchId; bench.w[id] = done; bench.postMessage({ id, scout: q }); } catch { import('./bench.js').then(m => done(m.options({ ...q, n: 16 }))); } }
+  const el = $('#match'); el.className = lv;
+  const tag = cur ? `${pct(cur.match)} estimated match chance` : 'Matchup';
+  const base = me.pwAvg == null ? 'Sample launch' : 'Your usual power';
+  el.innerHTML = `<span class="tag">${tag}</span><b>${m.head}</b><p>${m.why}</p>` +
+    (cur ? `<p class="n">${base} · ${pct(cur.win)} of rounds won in simulation.${cur.win < .6 && big ? ` Most losses: ${lossW[big[0]]}.` : ''}</p>` : '<p class="n">Measuring your odds…</p>') +
+    (lv === 'bad' && m.counter ? `<p class="how">In the workshop: ${m.counter}</p>` : '');
+  scoutPick(best, cur, baseOdds); }
+// The comparison uses the same score, launches and seeds for both settings.
+function scoutPick(best, cur, baseOdds) {
+  if (!best?.k || best.match <= baseOdds.match + .03) return;
+  const setting = P.TUNE.find(t => t.k === best.k);
+  const label = setting.n + ' · ' + setting.o[best.v + 1];
+  const button = document.createElement('button');
+  button.className = 'alt';
+  button.id = 'applyScout';
+  const active = best === cur;
+  const target = active ? baseOdds : best;
+  button.textContent = (active ? 'Undo' : 'Try') + ' ' + label + ' · ' +
+    Math.round(cur.match * 100) + '% → ' + Math.round(target.match * 100) + '%';
+  if (active) $('#adv').textContent = setting.t[best.v + 1];
+  button.setAttribute('aria-pressed', String(active));
+  button.onclick = () => {
+    tune[0] = tune[0][best.k] === best.v ? { ...prev } : { ...prev, [best.k]: best.v };
+    tuneUI();
+  };
+  $('#match').append(button);
+}
+function scoutRun() { const q = { me: me.build, foe: foe.build, prev: { ...prev }, ftune: tune[1], skill: foe.skill, bowl: AR.bowl, power: me.pwAvg ?? .8, straight: .85, pts: [...pts] }, k = JSON.stringify(q); if (k === muKey && muRes) return; muKey = k; muRes = null; matchCard();
+  const done = r => { if (muKey !== k) return; muRes = r; if (mode !== 'brief') return; tuneUI(); }; try { if (!bench) { bench = new Worker('bench.js', { type: 'module' }); bench.w = {}; bench.onmessage = e => { bench.w[e.data.id]?.(e.data.r); delete bench.w[e.data.id]; }; bench.onerror = () => { bench.bad = true; }; } if (bench.bad) throw 0; const id = ++benchId; bench.w[id] = done; bench.postMessage({ id, scout: q }); } catch { import('./bench.js').then(m => done(m.options({ ...q, n: 16 }))); } }
 function brief() { mode = 'brief';
   const profile = profiles[foe.id];
   $('#bio').innerHTML = profile && round === 1 ? `${face(foe)}<div><b>${profile[0]} &middot; ${foe.top}</b>${profile[1]}</div>` : '';
@@ -230,10 +266,10 @@ function drawPts() {
     score.setAttribute('aria-label', `${pts[i]} points`);
   }
 }
-function aimUp() { pull = 0; gunT = 9; bigText('Round ' + round, round > 1 ? `${pts[0]} to ${pts[1]}` : 'First to 3'); mode = 'aim'; F = null; rigs.forEach(r => r.reset()); drawPts(); hudV[0].length = hudV[1].length = 0; $('#f0').textContent = $('#f1').textContent = ''; pop.visible = false; [0, 1].forEach(i => { $('#s' + i).style.transform = 'scaleX(1)'; $('#g' + i).style.transform = 'scaleX(1)'; $('#c' + i).style.transform = 'scaleX(0)'; }); $('#clk').textContent = 'R' + round; $('#rt').textContent = (me.rips || 0) < 3 ? 'One fast flick down the lane' : 'Flick down'; $('#knob').style.transform = ''; aimTxt(); show('hud', 'aim'); $('#rot').style.opacity = innerHeight > innerWidth && round === 1 ? 1 : 0; rip.aim((me.rips || 0) < 3); }
+function aimUp() { pull = 0; gunT = 9; if (!practice) bigText('Round ' + round, round > 1 ? `${pts[0]} to ${pts[1]}` : 'First to 3'); mode = 'aim'; F = null; rigs.forEach(r => r.reset()); drawPts(); hudV[0].length = hudV[1].length = 0; $('#f0').textContent = $('#f1').textContent = ''; pop.visible = false; [0, 1].forEach(i => { $('#s' + i).style.transform = 'scaleX(1)'; $('#g' + i).style.transform = 'scaleX(1)'; $('#c' + i).style.transform = 'scaleX(0)'; }); $('#clk').textContent = practice ? 'TRY' : 'R' + round; $('#rt').textContent = practice || (me.rips || 0) < 3 ? 'Flick straight down' : 'Flick down'; $('#practiceQuit').hidden = !practice; $('#knob').style.transform = ''; aimTxt(); show('hud', 'aim'); $('#rot').style.opacity = !practice && innerHeight > innerWidth && round === 1 ? 1 : 0; rip.aim(practice || (me.rips || 0) < 3); }
 const aimTxt = () => { $('#tx').textContent = aim.tilt < .3 ? 'Flat: wide orbit, more stamina' : aim.tilt < .65 ? 'Angled: early contact' : 'Steep: straight for the middle'; $('#px').textContent = Math.abs(aim.pos) < .2 ? 'Opposite your rival' : aim.pos < 0 ? 'From the left' : 'From the right'; };
 $('#pos').oninput = e => { aim.pos = e.target.value / 100; aimTxt(); }; $('#tilt').oninput = e => { aim.tilt = e.target.value / 100; aimTxt(); };
-{ const pad = $('#rip'), kn = $('#knob'); let s = null; const end = () => { if (!s) return; const q = s; s = null; const d = q.y - q.y0, dt = Math.max(30, q.t - q.t0); if (d < 45) { pull = 0; kn.style.transform = ''; $('#rt').textContent = 'Pull all the way down'; return; } const l = rip.result(); if (l.power > .8 && l.straight > .7) { me.rips = (me.rips || 0) + 1; store(); } launch(l); };
+{ const pad = $('#rip'), kn = $('#knob'); let s = null; const end = () => { if (!s) return; const q = s; s = null; const d = q.y - q.y0, dt = Math.max(30, q.t - q.t0); if (d < 45) { pull = 0; kn.style.transform = ''; $('#rt').textContent = 'Pull all the way down'; return; } const l = rip.result(); if (!practice && l.power > .8 && l.straight > .7) { me.rips = (me.rips || 0) + 1; store(); } launch(l); };
   pad.onpointerdown = e => { if (mode !== 'aim') return; audio.init(); pad.setPointerCapture?.(e.pointerId); s = { x0: e.clientX, y0: e.clientY, y: e.clientY, t0: e.timeStamp, t: e.timeStamp, dev: 0 }; }; pad.onpointermove = e => { if (!s) return; if (e.clientY - s.y0 < 6) { s.t0 = e.timeStamp; s.x0 = e.clientX; } s.y = Math.max(s.y, e.clientY); s.t = e.timeStamp; s.dev = Math.max(s.dev, Math.abs(e.clientX - s.x0)); pull = cl((e.clientY - s.y0) / (pad.clientHeight - 94)); kn.style.transform = `translate(${cl(e.clientX - s.x0, -50, 50)}px,${cl(e.clientY - s.y0, 0, pad.clientHeight - 94)}px)`; if (e.clientY - s.y0 > pad.clientHeight - 60) end(); }; pad.onpointerup = pad.onpointercancel = end; pad.onkeydown = e => { if (mode === 'aim' && (e.key === 'Enter' || e.key === ' ')) launch({ power: .8, straight: .8 }); }; }
 // a clean slow-motion replay of the deciding hit
 let hist = [], rep = null; const snap = s => ({ x: s.x, z: s.z, vx: s.vx, vz: s.vz, spin: s.spin, wob: s.wob, hp: s.hp, dash: s.dash, alive: s.alive, out: s.out, i: s.i });
@@ -245,7 +281,14 @@ function stepReplay(dt) { if (!rep) return fin.step(dt); const p = rep.t; rep.t 
 $('#rep').onclick = () => mode === 'replay' && finish();
 // spin out and ring out replays, and the edge catch teeter, live in finish.js
 const fin = makeFinish({ K, impact, cam, wp, wt, sparks, hitL, audio, dress, ringAt, scratch, finish, show, pop, feed: (i, t) => feed(i, t), names: () => [me.name, foe.name], get F() { return F; }, get hist() { return hist; }, get rigs() { return rigs; }, get clock() { return clock; }, set mode(v) { mode = v; }, fx: { set slow(v) { slow = v; }, set zoom(v) { zoom = v; }, set hitI(v) { hitI = v; }, set shake(v) { shake = v; }, set flash(v) { flash = v; }, set cut(v) { cut = v; } } });
-function launch(l) { const mine = { ...l, pos: aim.pos, tilt: aim.tilt }; if (ON.live()) { mode = 'wait'; pull = 1; gunT = 9; audio.play('rip', .7); vib(20); show('hud'); return ON.rip(mine, round, tune[0]); } hist = []; seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0; const R = S.mulberry(seed ^ 77), rivalLaunch = S.cpuLaunch(R, foe.skill); F = S.createFight([{ type: me.build, tune: tune[0], launch: mine }, { type: foe.build, tune: tune[1], launch: rivalLaunch }], seed, AR.bowl); F.launch = mine; F.rivalLaunch = rivalLaunch; go(l); }
+function practiceReport(l) {
+  const power = Math.round(l.power * 100), straight = Math.round(l.straight * 100);
+  const { grade, tip } = rip.feedback(l);
+  $('#practiceGrade').textContent = grade; $('#practiceStats').textContent = `Power ${power}% · Straight ${straight}%`; $('#practiceTip').textContent = tip;
+  pull = 0; gunT = 9; mode = 'aim'; show('practiceResult');
+}
+function launch(l) { const mine = { ...l, pos: aim.pos, tilt: aim.tilt }; if (practice) return practiceReport(l); if (ON.live()) { mode = 'wait'; pull = 1; gunT = 9; audio.play('rip', .7); vib(20); show('hud'); return ON.rip(mine, round, tune[0]); } hist = []; seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0; const R = S.mulberry(seed ^ 77), rivalLaunch = S.cpuLaunch(R, foe.skill); F = S.createFight([{ type: me.build, tune: tune[0], launch: mine }, { type: foe.build, tune: tune[1], launch: rivalLaunch }], seed, AR.bowl); F.launch = mine; F.rivalLaunch = rivalLaunch; go(l); }
+click('#practiceRetry', () => aimUp()); click('#practiceExit', () => rivals()); click('#practiceQuit', () => rivals());
 // a live round: the server sent seed, both launches and the whole track. Your top is always index 0 here.
 function netFight(m, mine) { hist = []; seed = m.seed; const a = m.entries[m.seat], b = m.entries[1 - m.seat]; tune[1] = { ...b.tune }; F = S.createFight([{ type: me.build, tune: a.tune, launch: mine }, { type: foe.build, tune: b.tune, launch: b.launch }], m.seed, AR.bowl); F.net = { m, flip: m.seat === 1, ev: 0 }; F.launch = mine; F.rivalLaunch = b.launch; netStep(F, 0); go(mine); }
 // play the server's track: interpolate the frames, add its events on time, end with its final state. Seat 1 sees the bowl turned half a circle.
@@ -440,7 +483,8 @@ function castRest() { const q = []; for (const v of [.36, .56]) for (const a of 
   const go = d => { if (!q.length) return; if (busy() || (d && d.timeRemaining && d.timeRemaining() < 8)) return later(); const [v, a, s] = q.shift(); K.setQuality(v); K.buildTop(W, a, { only: s }); later(); }, later = () => window.requestIdleCallback ? requestIdleCallback(go, { timeout: 1500 }) : setTimeout(go, 120); later(); }
 // Auto quality may turn bloom off. That never happens mid-fight: it waits for a quiet screen and compiles the direct path first.
 let wantFast = false; async function goFast() { if (!wantFast || !bloomOn || ['aim', 'fight', 'replay', 'vs', 'cine'].includes(mode)) return; wantFast = false; bloomOn = false; if (!warmed.has('direct')) await warmScenes(); size(); }
-ready.then(async () => { applySet(); await warm(); gift = await findGift(); castRest(); audio.load(); const next = () => gift ? giftCard() : me.started ? home() : starter(); const go = () => { $('#load').onclick = null; audio.init(); $('#load').style.opacity = 0; $('#load').style.pointerEvents = 'none'; setTimeout(() => $('#load').remove(), 450); next(); }; mode = 'boot'; setRigs(me.build); wp.set(3, 2.2, 8); frame(.016);
+const pendingGift = findGift();
+ready.then(async () => { applySet(); await warm(); gift = await pendingGift; castRest(); audio.load(); const next = () => gift ? giftCard() : me.started ? home() : starter(); const go = () => { $('#load').onclick = null; audio.init(); $('#load').style.opacity = 0; $('#load').style.pointerEvents = 'none'; setTimeout(() => $('#load').remove(), 450); next(); }; mode = 'boot'; setRigs(me.build); wp.set(3, 2.2, 8); frame(.016);
   // test tools keep the old cover with a tap; reduced motion goes straight in; everyone else gets the cinematic
   if (window.__hold) { $('#load').classList.add('rdy'); $('#lt').textContent = 'Tap to start'; $('#load').onclick = go; $('#load').onkeydown = go; } else if (reduce) go(); else { startCine(gift ? giftCard : me.started ? home0 : starter); $('#load').style.opacity = 0; $('#load').style.pointerEvents = 'none'; setTimeout(() => $('#load').remove(), 700); }
   window.__g = { frame, T, cam, canvas: ren.domElement, get rigs() { return rigs; }, get show3() { return show3; }, stage, hall, dress, strike, setHall, setView, setSel: s => { sel = s; }, foe: i => { foe = P.RIVALS[i]; }, setRigs, S, P, set mode(m) { mode = m; }, set pull(v) { pull = v; }, get rep() { return rep; }, set flash(v) { flash = v; }, get gift() { return gift; }, get F() { return F; }, get mode() { return mode; }, get me() { return me; }, launch, start: i => start(P.RIVALS[i]), shop, home, aimUp, stats: () => ren.info.render.triangles };
