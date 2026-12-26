@@ -28,15 +28,15 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
           const {audio: a} = await import('./audio.js');
           window.a = a;
           window.AudioContext = class extends OfflineAudioContext {
-            constructor() { super(2, 44100 * 8, 44100); }
+            constructor() { super(2, 44100 * 12, 44100); }
           };
           a.want = 'battle'; a.load(); a.wake = true;
         }""")
-        page.wait_for_function('Object.keys(a.buf).length === 24')
+        page.wait_for_function('Object.keys(a.buf).length === 30')
         samples = page.evaluate("""async () => {
           let seed = 42;
           Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-          for (const [group, count] of [['hit',6], ['big',3]]) {
+          for (const [group, count] of [['hit',6], ['big',3], ['launch',2]]) {
             let prev;
             for (let i=0; i<100; i++) {
               const next = a.take(group,count);
@@ -48,6 +48,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
           performance.now = () => c.currentTime * 1000;
           a.crowd(.32);
           const events = [
+            [.02, () => a.play('intro', .85)],
+            [.62, () => { a.big(0); a.play('thunder',.35); a.play('cheer',.42); a.announce('title'); }],
+            [2.4, () => { a.play('cheer',.6); a.play('big1',.7); a.announce('ready'); }],
+            [4.28, () => a.announce('launch')],
+            ...[
             [.15, () => a.play('servo',.45,1.25)],
             [.48, () => a.play('rip')],
             [.86, () => { a.spin(0,1,-4); a.spin(1,.95,4); a.play('lock',.9,.62); }],
@@ -59,7 +64,8 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
             [4.1, () => a.hit(1,.4)],
             [4.85, () => { a.big(.2); a.play('burst'); a.dip(.3,.9); a.play('cheer',.9); a.spin(1,0); }],
             [6.25, () => { a.spin(0,0); a.play('win',.8); }],
-            [7.6, () => { a.vol = {music:0,sfx:0}; a.apply(); a.big(0); }]
+            [7.6, () => { a.vol = {music:0,sfx:0}; a.apply(); a.big(0); a.announce("launch"); }]
+            ].map(([t, action]) => [t + 4, action])
           ];
           for (const [time, action] of events) c.suspend(time).then(() => { action(); c.resume(); });
           const b = await c.startRendering();

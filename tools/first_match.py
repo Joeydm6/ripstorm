@@ -35,6 +35,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
             page.screenshot(path=out / f'first-{name}.png')
             assert not errors, errors
 
+        js("""async () => {
+          const {audio} = await import('./audio.js');
+          window.calls = [];
+          const announce = audio.announce.bind(audio);
+          audio.announce = cue => { calls.push(cue); announce(cue); };
+        }""")
         click('#load')
         shot('pick')
         click('#sgo')
@@ -52,9 +58,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
                 pad = page.locator('#rip').bounding_box()
                 x, y = pad['x'] + pad['width']/2, pad['y'] + 10
                 page.mouse.move(x, y)
+                count = js("calls.filter(c => c === 'launch').length")
+                page.mouse.click(x, y)
+                assert js("calls.filter(c => c === 'launch').length") == count
                 page.mouse.down()
                 page.mouse.move(x + i * 32, y + pad['height'] * .72, steps=4)
+                assert js("calls.filter(c => c === 'launch').length") == count + 1
                 page.mouse.up()
+                assert js("calls.filter(c => c === 'launch').length") == count + 1
                 page.wait_for_selector('#practiceResult.on')
                 assert 'Power' in page.inner_text('#practiceStats') and page.inner_text('#practiceTip')
                 if i == 0:
@@ -67,6 +78,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
         click('#rl button:first-child')
         js('for(let i=0;i<70;i++)__g.frame(.05)')
         page.wait_for_selector('#applyScout')
+        assert js("calls.includes('ready')")
         shot('scout')
         selected = """Array.from(document.querySelectorAll('#tune [aria-pressed=true]'), b=>b.dataset.v)"""
         neutral = js(selected)
@@ -81,7 +93,9 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
         for n in range(5):
             click('#bgo')
             assert not page.is_visible('#practiceQuit')
+            count = js("calls.filter(c => c === 'launch').length")
             page.press('#rip', 'Enter')
+            assert js("calls.filter(c => c === 'launch').length") == count + 1
             assert js('__g.mode') == 'fight'
             if not n:
                 shot('fight')

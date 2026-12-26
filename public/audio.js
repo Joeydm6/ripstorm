@@ -1,5 +1,5 @@
 // Music and effects are rendered files in /audio, mixed with Web Audio.
-const FILES = ['battle', 'menu', 'hit0', 'hit1', 'hit2', 'hit3', 'hit4', 'hit5', 'big0', 'big1', 'big2', 'burst', 'thunder', 'rip', 'spin', 'tick', 'lock', 'win', 'lose', 'crowd', 'cheer', 'ooh', 'weld', 'servo'];
+const FILES = ['intro', 'title', 'launch0', 'launch1', 'ready', 'final', 'battle', 'menu', 'hit0', 'hit1', 'hit2', 'hit3', 'hit4', 'hit5', 'big0', 'big1', 'big2', 'burst', 'thunder', 'rip', 'spin', 'tick', 'lock', 'win', 'lose', 'crowd', 'cheer', 'ooh', 'weld', 'servo'];
 // Match the louder ambience and stingers to the close-up mechanical sounds.
 const TRIM = { thunder: .45, cheer: .48, ooh: .78, lose: .65 };
 const LOOP = { battle: 50.526315789473685, menu: 43.63636363636363 };
@@ -16,6 +16,7 @@ export const audio = { ctx: null, buf: {}, vol: { music: .7, sfx: .9 }, want: 'm
     this.mg = c.createGain(); this.sg = c.createGain();
     this.duck = c.createGain(); this.ambience = c.createGain();
     this.mg.connect(this.duck); this.duck.connect(this.master);
+    this.effects = c.createGain(); this.effects.connect(this.sg);
     this.ambience.connect(this.sg); this.sg.connect(this.master); this.apply();
     FILES.forEach(n => fetch(`audio/${n}.mp3`).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => { const p = c.decodeAudioData(b, ok, no); p?.catch?.(no); })).then(b => { this.buf[n] = b; if (n === this.want) this.music(n); if (n === 'spin') this.hum(); if (n === 'crowd') this.crowdOn(); }).catch(() => { })); },
   init() { this.load(); this.wake = true; if (this.ctx && this.ctx.state !== 'running') this.ctx.resume?.(); },
@@ -23,8 +24,41 @@ export const audio = { ctx: null, buf: {}, vol: { music: .7, sfx: .9 }, want: 'm
   apply() { if (!this.ctx) return; this.mg.gain.value = this.vol.music * .5; this.sg.gain.value = this.vol.sfx; },
   music(n) { this.want = n; if (!this.ctx || !this.buf[n] || this.cur?.n === n) return; const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), g = c.createGain(); if (this.cur) { this.cur.g.gain.setTargetAtTime(0, t, .25); this.cur.s.stop(t + 1.5); } s.buffer = this.buf[n]; s.loop = true; s.loopStart = .2; s.loopEnd = .2 + LOOP[n]; g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(n === 'battle' ? .72 : 1, t, n === 'battle' ? .05 : .5); s.connect(g); g.connect(this.mg); s.start(t, .2); this.cur = { n, s, g }; },
   // before the first tap the context is suspended: sounds are dropped instead of piling up and firing all at once on the tap
-  play(n, v = 1, rate = 1, pan = 0, f = null) { if (!this.ctx || !this.buf[n] || (!this.wake && this.ctx.state !== 'running')) return; const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf[n]; s.playbackRate.value = rate; g.gain.value = v * (TRIM[n] ?? 1); if (f) { const q = c.createBiquadFilter(); q.type = f[0]; q.frequency.value = f[1]; s.connect(q); q.connect(g); } else s.connect(g); if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(this.sg); } else g.connect(this.sg); s.start();
+  play(n, v = 1, rate = 1, pan = 0, f = null) { if (!this.ctx || !this.buf[n] || (!this.wake && this.ctx.state !== 'running')) return; const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf[n]; s.playbackRate.value = rate; g.gain.value = v * (TRIM[n] ?? 1); if (f) { const q = c.createBiquadFilter(); q.type = f[0]; q.frequency.value = f[1]; s.connect(q); q.connect(g); } else s.connect(g); if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(this.effects); } else g.connect(this.effects); s.start();
     if (n === 'rip') this.dip(.54, .32);
+  },
+  // Keep the announcer on the SFX slider, but clear space above the launcher.
+  announce(cue) {
+    const c = this.ctx;
+    if (!c || !this.vol.sfx || (!this.wake && c.state !== 'running')) return;
+    const name = cue === 'launch' ? this.take('launch', 2) : cue;
+    const buffer = this.buf[name] || (cue === 'launch' && (this.buf.launch0 || this.buf.launch1));
+    if (!buffer) return;
+    this.stopAnnouncement();
+    const s = c.createBufferSource(), g = c.createGain(), t = c.currentTime;
+    const start = t + (cue === 'title' ? .12 : 0);
+    s.buffer = buffer; s.connect(g); g.connect(this.sg);
+    g.gain.value = cue === 'final' ? .82 : .96;
+    const bed = this.effects.gain;
+    bed.cancelScheduledValues(t);
+    bed.setTargetAtTime(cue === 'launch' ? .52 : .68, t, .018);
+    bed.setTargetAtTime(1, start + buffer.duration - .5, .09);
+    this.dip(.34, start - t + buffer.duration - .5);
+    this.voice = { s, g };
+    s.onended = () => { if (this.voice?.s === s) this.voice = null; };
+    s.start(start);
+  },
+  stopAnnouncement() {
+    if (!this.voice) return;
+    const t = this.ctx.currentTime, { s, g } = this.voice;
+    this.voice = null;
+    g.gain.setTargetAtTime(0, t, .008); s.stop(t + .04);
+    this.effects.gain.cancelScheduledValues(t);
+    this.effects.gain.setTargetAtTime(1, t, .06);
+    if (this.dipLevel === .34) {
+      this.dipUntil = t;
+      this.dip(1, 0);
+    }
   },
   // Pick any take except the one just heard, even in a rapid exchange.
   take(group, count) {

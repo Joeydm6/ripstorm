@@ -4,6 +4,12 @@ Newest first. One entry per test round: what was found, what changed, what the r
 
 ## Local group build, 26 December
 
+### Arena announcer, 26 December
+
+The opening and launches had mechanical effects but no speaker. Added an original Sound logo sweep and five English voice clips, trimmed and mixed with short stereo reflections. The title follows the logo impact, the versus screen calls for readiness, and a 2–2 duel gets a final-round call. The two launch takes alternate on the first valid pull or keyboard launch. All use the effects slider.
+
+An early pointer test exposed a coordinate mismatch. Restored absolute pointer tracking and matched the call to the existing 45 px threshold. Chromium passed the intro cue check and the full first-match test, including silent taps, one call per valid drag in both orientations and keyboard launches. Auditioned the 12-second browser mix, peak 0.78, and verified mute and all 30 decodes. Actual phone speakers and live network rounds remain untested.
+
 ### Launcher and combat audio, 26 December
 
 The original heavy hits sounded much like light taps, the burst dominated the mix and the rotor loop skipped part of its cycle. The first combined finish test peaked above full scale.
