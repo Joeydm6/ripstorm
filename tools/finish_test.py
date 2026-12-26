@@ -41,6 +41,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server, sync_playwright()
         page.locator('#load').click()
         page.locator('#sgo').click()
         page.locator('#home.on').wait_for()
+        page.evaluate("""async () => {
+            const {audio} = await import('./audio.js');
+            window.finishCalls = [];
+            const call = audio.finishCall.bind(audio);
+            audio.finishCall = cause => { finishCalls.push(cause); call(cause); };
+        }""")
         seeds = page.evaluate('''async () => {
             const { S, P, me } = __g, foe = P.RIVALS[0], found = {};
             const { homeOf } = await import('./arenas.js');
@@ -57,7 +63,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server, sync_playwright()
         }''')
         for cause in ('edge', 'spinout', 'ringout', 'burst'):
             page.evaluate('''seed => {
-                window.testSeed = seed;
+                window.testSeed = seed; finishCalls.length = 0;
                 __g.start(0);
                 for (let i = 0; i < 80; i++) __g.frame(.05);
             }''', seeds[cause])
@@ -77,6 +83,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server, sync_playwright()
                     for (let i = 0; i < 25 && __g.mode === 'replay'; i++) __g.frame(.05);
                 }''')
                 assert page.evaluate('__g.F.cause') == cause
+                assert page.evaluate('finishCalls') == [cause]
                 assert page.locator('#rep.on').is_visible()
                 caption = page.locator('#rep i').text_content()
                 if cause == 'spinout':

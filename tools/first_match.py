@@ -44,6 +44,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
         click('#load')
         shot('pick')
         click('#sgo')
+        click('#gSet')
+        click('#testVoice')
+        page.wait_for_function("document.querySelector('#testVoice').textContent === 'Let it rip!'")
+        shot('announcer')
+        click('#settings .back')
         click('#gCpu')
         assert js('__g.me.build.kern') == 'balans'
         snapshot = js('JSON.stringify(__g.me)')

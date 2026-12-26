@@ -1,5 +1,5 @@
 // Music and effects are rendered files in /audio, mixed with Web Audio.
-const FILES = ['intro', 'title', 'launch0', 'launch1', 'ready', 'final', 'battle', 'menu', 'hit0', 'hit1', 'hit2', 'hit3', 'hit4', 'hit5', 'big0', 'big1', 'big2', 'burst', 'thunder', 'rip', 'spin', 'tick', 'lock', 'win', 'lose', 'crowd', 'cheer', 'ooh', 'weld', 'servo'];
+const FILES = ['intro', 'title', 'launch0', 'launch1', 'ready', 'final', 'reaction0', 'reaction1', 'reaction2', 'call-burst', 'call-ringout', 'call-spinout', 'battle', 'menu', 'hit0', 'hit1', 'hit2', 'hit3', 'hit4', 'hit5', 'big0', 'big1', 'big2', 'burst', 'thunder', 'rip', 'spin', 'tick', 'lock', 'win', 'lose', 'crowd', 'cheer', 'ooh', 'weld', 'servo'];
 // Match the louder ambience and stingers to the close-up mechanical sounds.
 const TRIM = { thunder: .45, cheer: .48, ooh: .78, lose: .65 };
 const LOOP = { battle: 50.526315789473685, menu: 43.63636363636363 };
@@ -18,14 +18,76 @@ export const audio = { ctx: null, buf: {}, vol: { music: .7, sfx: .9 }, want: 'm
     this.mg.connect(this.duck); this.duck.connect(this.master);
     this.effects = c.createGain(); this.effects.connect(this.sg);
     this.ambience.connect(this.sg); this.sg.connect(this.master); this.apply();
-    FILES.forEach(n => fetch(`audio/${n}.mp3`).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => { const p = c.decodeAudioData(b, ok, no); p?.catch?.(no); })).then(b => { this.buf[n] = b; if (n === this.want) this.music(n); if (n === 'spin') this.hum(); if (n === 'crowd') this.crowdOn(); }).catch(() => { })); },
-  init() { this.load(); this.wake = true; if (this.ctx && this.ctx.state !== 'running') this.ctx.resume?.(); },
+    this.loading = new Map();
+    FILES.forEach(n => this.decode(n));
+  },
+  decode(n) {
+    if (this.buf[n]) return Promise.resolve(this.buf[n]);
+    if (this.loading.has(n)) return this.loading.get(n);
+    const job = (async () => {
+      for (const cache of ['default', 'reload']) {
+        try {
+          const r = await fetch(`audio/${n}.mp3`, { cache });
+          if (!r.ok) continue;
+          const bytes = await r.arrayBuffer();
+          const buffer = await new Promise((ok, no) => {
+            this.ctx.decodeAudioData(bytes, ok, no)?.catch?.(no);
+          });
+          this.buf[n] = buffer;
+          if (n === this.want) this.music(n);
+          if (n === 'spin') this.hum();
+          if (n === 'crowd') this.crowdOn();
+          return buffer;
+        } catch { /* Retry a transient network or decode failure once. */ }
+      }
+    })().finally(() => this.loading.delete(n));
+    this.loading.set(n, job);
+    return job;
+  },
+  init() {
+    this.load(); this.wake = true;
+    if (!this.ctx) return;
+    if (this.ctx.state !== 'running') this.ctx.resume?.()?.catch?.(() => {});
+    if (!this.unlocked) {
+      // Start a real source in the touch handler, even while the MP3s are loading.
+      const s = this.ctx.createBufferSource();
+      s.buffer = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+      s.connect(this.ctx.destination); s.start();
+      s.onended = () => { this.unlocked = true; };
+    }
+  },
   get on() { return this.ctx?.state === 'running'; },
   apply() { if (!this.ctx) return; this.mg.gain.value = this.vol.music * .5; this.sg.gain.value = this.vol.sfx; },
   music(n) { this.want = n; if (!this.ctx || !this.buf[n] || this.cur?.n === n) return; const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), g = c.createGain(); if (this.cur) { this.cur.g.gain.setTargetAtTime(0, t, .25); this.cur.s.stop(t + 1.5); } s.buffer = this.buf[n]; s.loop = true; s.loopStart = .2; s.loopEnd = .2 + LOOP[n]; g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(n === 'battle' ? .72 : 1, t, n === 'battle' ? .05 : .5); s.connect(g); g.connect(this.mg); s.start(t, .2); this.cur = { n, s, g }; },
   // before the first tap the context is suspended: sounds are dropped instead of piling up and firing all at once on the tap
   play(n, v = 1, rate = 1, pan = 0, f = null) { if (!this.ctx || !this.buf[n] || (!this.wake && this.ctx.state !== 'running')) return; const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf[n]; s.playbackRate.value = rate; g.gain.value = v * (TRIM[n] ?? 1); if (f) { const q = c.createBiquadFilter(); q.type = f[0]; q.frequency.value = f[1]; s.connect(q); q.connect(g); } else s.connect(g); if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(this.effects); } else g.connect(this.effects); s.start();
     if (n === 'rip') this.dip(.54, .32);
+  },
+  async testVoice(button) {
+    this.init();
+    const label = text => {
+      button.textContent = text;
+      clearTimeout(this.testTimer);
+      this.testTimer = setTimeout(() => { button.textContent = 'Test announcer'; }, 3000);
+    };
+    if (!this.ctx) return label('Audio unavailable');
+    if (!this.vol.sfx) return label('Raise Effects first');
+    if (!this.buf.launch0) label('Loading voice…');
+    const clip = await this.decode('launch0');
+    if (!button.closest('.on')) return;
+    if (!clip) return label('Voice unavailable · Retry');
+    if (!this.on) return label('Tap again for sound');
+    this.announce('launch');
+    label('Let it rip!');
+  },
+  react() {
+    const t = this.ctx?.currentTime;
+    if (t == null || t < this.nextReaction || t < this.speakingUntil) return;
+    this.announce(this.take('reaction', 3));
+    this.nextReaction = t + 4;
+  },
+  finishCall(cause) {
+    if (['burst', 'ringout', 'spinout'].includes(cause)) this.announce('call-' + cause);
   },
   // Keep the announcer on the SFX slider, but clear space above the launcher.
   announce(cue) {
@@ -36,9 +98,12 @@ export const audio = { ctx: null, buf: {}, vol: { music: .7, sfx: .9 }, want: 'm
     if (!buffer) return;
     this.stopAnnouncement();
     const s = c.createBufferSource(), g = c.createGain(), t = c.currentTime;
-    const start = t + (cue === 'title' ? .12 : 0);
+    const impact = cue.startsWith('reaction') || cue.startsWith('call-');
+    const start = t + (impact ? .16 : cue === 'title' ? .12 : 0);
+    this.speakingUntil = start + buffer.duration - .35;
+    if (cue === 'launch') this.nextReaction = 0;
     s.buffer = buffer; s.connect(g); g.connect(this.sg);
-    g.gain.value = cue === 'final' ? .82 : .96;
+    g.gain.value = cue === 'final' ? .9 : 1.08;
     const bed = this.effects.gain;
     bed.cancelScheduledValues(t);
     bed.setTargetAtTime(cue === 'launch' ? .52 : .68, t, .018);
@@ -51,7 +116,7 @@ export const audio = { ctx: null, buf: {}, vol: { music: .7, sfx: .9 }, want: 'm
   stopAnnouncement() {
     if (!this.voice) return;
     const t = this.ctx.currentTime, { s, g } = this.voice;
-    this.voice = null;
+    this.voice = null; this.speakingUntil = 0;
     g.gain.setTargetAtTime(0, t, .008); s.stop(t + .04);
     this.effects.gain.cancelScheduledValues(t);
     this.effects.gain.setTargetAtTime(1, t, .06);
@@ -110,4 +175,4 @@ export const audio = { ctx: null, buf: {}, vol: { music: .7, sfx: .9 }, want: 'm
 };
 document.addEventListener('visibilitychange', () => { if (audio.ctx) document.hidden ? audio.ctx.suspend() : audio.ctx.resume(); });
 // iPhone unlocks sound only inside a tap, so every kind of first touch counts
-for (const e of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(e, () => audio.init(), { capture: true });
+for (const e of ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown']) addEventListener(e, () => audio.init(), { capture: true });
