@@ -2,6 +2,30 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Local group build, 26 December
+
+### First match and campaign
+
+A lost match used to give little help choosing the next part. The worker now compares replacements on identical seeds, with a trade-off and a workshop preview. The first-match browser run played through a loss, a win, fitting the new part and launching against the same CPU. The coach fixture separately forces a loss to check both layouts. The circuit test ran 20 story and 20 league fights and checked five one-time slot prizes. The browser test seeded earlier wins to reach the first boss and later the league gate. A human explanation of the counters is still untested.
+
+The five-arena sweep used 300 fights per starter pairing. Attack led Platform 7 and Rime at 51.6% and 51.4%. Balance led Reef at 53.8%, Stamina led Sinkhole at 53.9% and Defense led Deck at 51.0%. The first two arenas still need clearer differences. Test mixed builds before changing arena physics.
+
+### Accounts and competition
+
+An equal-XP fresh browser could replace an existing build. Sign-in now restores the account in that case. Two independent browser contexts recovered the name, second slot and parts and completed an asynchronous exhibition with unchanged XP. Account switching, sharing without an invitation code, invite reuse, private saves and password reset were checked locally.
+
+Completed matches now have unique keys and private server awards. Two local clients played 50 matches with 180 identical rounds. A new series with award checks played 168 identical rounds in another 50 matches. Standings and head-to-head counts agreed. The cup suite finished draws of 3, 5, 6, 8 and 10 players. It checked automatic byes, a 30-second forfeit followed by seat recovery, early starts, one reaction per member and identical spectator tracks. Outside accounts could neither watch nor react. Calendar rollover and shared titles passed fixture tests. No production migration or Neon integration test was run.
+
+### Garage, highlights and maintenance
+
+The offline browser restarted from the installed cache, switched builds, beat a boss, recorded the result, replayed it and produced a silent clip. Clips stay local and the native share destination was not exercised. Screenshots were checked for the selection, shop, arena, result, repair and builder views. The portrait is a cosmetic illustration.
+
+Averaging condition hid damage to a lone worn part. Applying penalties per contribution fixed that. Summing untouched shares also caused floating-point drift, so neutral modifiers now add exactly zero. The full-stat regression passed. The starter fallback still works with zero scrap. The repair test cancelled once and then used automatic charging and welding. Base starter averages were 52%, 52%, 51% and 52%. The mixed sample ranged from 20.31% to 76.56%. These balance figures cover ordinary builds without material bonuses.
+
+### Four tops and rendering
+
+The two-top sample reached 166 draw calls and about 530k triangles with no new fight shader program. Four full-detail passes initially reached 256 calls. Compact rigs now skip lower trim and redundant shadows. Free for all and 2 vs 2 finished in portrait and landscape respectively. Sampled peaks across both were 154 calls and 223,834 triangles, zero new programs. These single-round CPU exhibitions award no progress and cause no wear. Desktop Chromium with software WebGL cannot establish phone frame rate, heat, real touch response or speaker quality.
+
 ## Production release b612b0e, 26 December
 
 Deployed the Worker with the v2 Tournament binding and published the game through GitHub Pages run 51868709460. All 17 changed public assets matched the release. Verified the eight encrypted gift payloads and played the owner gift through to registration without consuming it. A temporary account signed up, signed back in, created a cup and reopened the bracket on the public site. Eight separate synthetic accounts played all seven matches through the production Worker to a champion. Test accounts and invites were removed. Seven anonymous match rows remain because the test player references were cleared before match cleanup.

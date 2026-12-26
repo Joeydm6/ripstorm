@@ -32,13 +32,17 @@ You build a top, launch it once and watch whether you built better than your fri
 
 Menu, first top, workshop with 24 parts and test bench, five rivals with home arenas, scouting, opening cinematic, physical rip with a graded result, fight, finish replays, round report with measured matchup odds, a case with a cosmetic look after every win, the locker with 74 looks and shard forging, local leaderboard, settings, gift crate, trailer.
 
-## What does not exist yet
+## Current local build
 
-- Online: accounts, cloud save and live rooms run on a Cloudflare Worker with Neon (`docs/ONLINE.md`). Rewards in live matches are still worked out on the phone, and the leaderboard only knows this phone.
-- Wear and repair between matches, materials (steel, brass, titanium, polymer), melting parts down.
-- Story chapters, bowl and build-slot unlocks. Level-ups grant finishes or scrap, wins grant a case.
-- The builder character.
-- Seasons, tournaments, trading, spectating.
+- Launch practice uses the real ripcord without rewards. Compare one tuning change at a time. After a loss, show a measured part suggestion if one improves the matchup. The first reward can lead straight back to that rival.
+- My tops starts with three slots. Each of five circuit bosses unlocks one more. A slot keeps its own name, emblem, equipment, looks and career. The last five match finishes stay on that browser for replay and silent clip export where supported.
+- Storm circuit adds twenty fights across the five arenas. Storm League uses twenty changed builds with stronger launches. The original ladder still controls arena selection.
+- Only computer matches use material effects and wear. A part is shared by all saved builds that fit it. Steel preserves base stats. The first set stays functional and provides free replacements. The builder portrait is cosmetic. Free for all and 2 vs 2 use compact models in one-round computer exhibitions without wear or rewards.
+- Invited players can sync, play live rooms, check head-to-head scores, compete in cups, watch locked rounds and see weekly and monthly standings. A private asynchronous challenge is an exhibition with no career or currency changes. See ONLINE.md for rollout and trust limits.
+
+## Remaining work
+
+Reliable competitive inventory, trading, networked four-player matches, continuous spectating, returning champion entrances, device playtests and the public-release review remain open.
 
 ## Known weak spots
 

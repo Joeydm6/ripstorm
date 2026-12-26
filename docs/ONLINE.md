@@ -5,12 +5,21 @@ Accounts, cloud save and live fights. A Cloudflare Worker (`server/`) is the onl
 ## How it works
 
 - **Account:** name and password, no e-mail. The gift code is the invite: the Worker hashes it the same way the gift link does (first 16 hex of SHA-256) and finds it in `invites`. One account per code. Passwords are PBKDF2-SHA256 with a salt per player. Sign-in returns a token signed with `SESSION_KEY`, valid 180 days.
-- **Cloud save:** the whole progress object in `saves`. On sign in the side with more XP wins; after that every save on the phone is pushed a few seconds later.
+- **Cloud save:** the whole progress object in `saves`. Progress is scoped to the signed-in account. XP and edit time decide conflicts. A fresh browser with equal XP restores the account. Replay clips stay on the device.
 - **Room:** a five-letter code and a link (`#room-ABCDE`). A Durable Object per room holds two seats, the score and the round. When both players have ripped, it runs `public/sim.js` for the whole round, keeps the seed and both launches, and sends the track (30 frames per second, about 60 to 90 KB) and all events to both phones. The phones only play it back, so both see the same fight. Seat 2 sees the bowl turned half a circle, so each player rips from the near side.
 - **Dropping out:** the phone reconnects on its own for 30 seconds. After 30 seconds the other player gets the round.
 - **Rematch:** both tap Rematch, the room starts over.
 - **Rivalries:** `GET /rivals` with the account token returns only that player's completed live-duel history. Every row has `id`, `name`, `wins`, `losses`, `mine_score`, `rival_score` and ISO `played`. A match is written once when it finishes. A rematch has a new server match number, while reconnecting does not create another row.
-- **Rewards:** XP, scrap, parts and the case are still worked out on the phone. A changed client could give itself looks or parts. Moving rewards to the server is the next step for milestone 3.
+- **Rewards:** The Worker calculates live XP, scrap, part drops and cases separately from browser saves. Offline awards and imported equipment are still client-controlled. Do not treat the whole inventory as verified or allow trades based on it.
+- **Challenges** use a private random link. The first other signed-in player to submit a launch claims the second seat. Both players get the same recorded round for three days from creation. No XP or standings are at stake.
+- **Standings** use completed matches. The week starts Monday at 00:00 UTC. Monthly titles use wins followed by fewest losses. Equal records share a title.
+
+## Upgrade from the eight-player release
+
+1. Apply the idempotent schema in server/schema.sql to Neon. Preserve existing players, saves and invitations. Old rows without scores stay separate from the new rivalry scores.
+2. Set ADMIN_RESET_KEY as a Worker secret. Keep it separate from SESSION_KEY. Resetting a password does not revoke already issued sessions.
+3. Deploy the Worker including the v3 Challenge Durable Object migration. Check sign-in, a round, a rematch and a reload before rolling out the web client.
+4. Regenerate public/sw.js with python tools/offline.py and publish public/ through Pages. Offline rival play needs one completed cache installation. Account calls, gifts and the trailer require a connection.
 
 ## Where it runs
 
@@ -49,11 +58,14 @@ Confirm `{"ok":true}`. The player can then sign in with the new password. Do not
 
 ## Test locally
 
-For the eight-player cup, open **Versus friends**, sign in and choose **Start an 8-player tournament**. Each friend opens their own gift first to register. Share the cup link or enter the five-character code. The eighth distinct account triggers a random draw. Four quarterfinals, two semifinals and a final run on Platform 7. After a match, **Back to bracket** shows the next pairing when the round has finished. The link reopens an existing seat. Regular duels use the host's arena.
+In **Versus friends**, choose 3–10 seats and share the cup link. The draw starts at capacity or when the host starts with at least three players. Byes fill the draw to the next power of two. Reopen the link to resume. Members can watch the latest played round from the bracket. They cannot send launches through this view.
 
-The cup needs the new `TOURN` Durable Object and the v2 migration in `server/wrangler.toml`. Deploy the Worker before publishing the matching frontend. The local Worker uses its own test accounts.
+Run these from server/ with isolated local test accounts. The first three commands start their own temporary Worker.
 
-Run `npm test` from `server/` with the local Worker running to play an entire bracket. For the browser path, serve `public/` on 127.0.0.1 port 8147 and run `python tools/friend_path.py` from the repository root. This test generates its own gift and accounts, including a live quarterfinal opponent.
+    node challenge.test.mjs --ui
+    node challenge.test.mjs --series
+    node cup-local.mjs
+    node season.test.mjs
 
     cd server && npm run dev        # Worker on http://localhost:8787, a Durable Object stands in for Neon
     cd server && npm test           # two players: sign up, private saves, reset, full match, rivalry history, rematch, reconnect and 30-second forfeit
