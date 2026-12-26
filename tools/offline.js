@@ -6,6 +6,11 @@ self.addEventListener('install', event => event.waitUntil((async () => {
   const cache = await caches.open(cacheName);
   await cache.addAll([...urls].map(url => new Request(url, { cache: 'reload' })));
 })()));
+// An explicit update link can activate the fully installed release without
+// waiting for every old tab to close. Never reload an ongoing game.
+self.addEventListener('message', event => {
+  if (event.data === 'activate-release') event.waitUntil(self.skipWaiting());
+});
 self.addEventListener('activate', event => event.waitUntil((async () => {
   const keys = await caches.keys();
   await Promise.all(keys.filter(k => k.startsWith(prefix) && k !== cacheName).map(k => caches.delete(k)));

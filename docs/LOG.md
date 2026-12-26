@@ -4,6 +4,14 @@ Newest first. One entry per test round: what was found, what changed, what the r
 
 ## Local group build, 26 December
 
+### Hit reactions and finish calls, 26 December
+
+The live speaker was inaudible for the player despite a successful clean-browser test. A suspended audio context could miss the cinematic and a waiting offline release could leave an older game running. The device-specific cause is still unknown.
+
+Added a tap before the intro when autoplay is blocked, audio retries and a Settings announcer test. The update page explicitly activates the installed release without clearing saves. Three heavy-hit lines rotate with a four-second cooldown. The official round result takes priority and calls burst, ring out or spin out once.
+
+Chromium passed the practice, full match, four-player and finish tests. Each tested finish had exactly one call through the replay. The 36-file Web Audio test passed including mute and reaction cooldown. Auditioned the mix at 0.79 stereo peak and reviewed Settings and match screenshots. Physical devices remain unverified.
+
 ### Arena announcer, 26 December
 
 The opening and launches had mechanical effects but no speaker. Added an original Sound logo sweep and five English voice clips, trimmed and mixed with short stereo reflections. The title follows the logo impact, the versus screen calls for readiness, and a 2–2 duel gets a final-round call. The two launch takes alternate on the first valid pull or keyboard launch. All use the effects slider.
