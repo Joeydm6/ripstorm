@@ -2,6 +2,15 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Storm Cup rehearsal, 26 December
+
+Reviewed 52d598c for the 27 December tournament. Investigation only. No gameplay, account, deployment or milestone changes. The local illustrated report and host checklist are in out/Storm-Cup.html.
+
+- Two local Chromium tests exposed gaps in automatic reconnect. Close the player's socket in aim, then rip before it reopens while the other player has already ripped. The server sees only the opponent's rip and the client stays in wait. In a separate run, close the socket half a second into round one. On return the server was at round two with a 0-2 score. The quiet score update cleared F but left the game in fight, so the next frame tried to read F.over from null (game.js line 650). Reconcile accepted launches on return and preserve playback or switch to a valid screen before clearing the fight. Retest both seats, final rounds and one-time rewards.
+- Three Watch last round buttons were available immediately after an eight-player draw. Selecting one returned Waiting for both launches. A third player could read the winner at 0.02 seconds into a deciding 14.85-second round. Separate replay availability and result presentation from the time the server records the match.
+- Local cups with 3, 5, 6, 8 and 10 entrants finished. Two socket clients agreed across 176 rounds in 50 matches. Tested the synthetic gift through sign-in, draw, match and bracket return. Reviewed portrait and landscape captures, the first match, workshop, rewards, locker, offline saves, maintenance, builder and exhibitions. Starter averages were 51-52% and sampled mixed builds 20.3-76.6%. Attack won 16% of its 300 rounds against Defense.
+- Across 106 sampled fight frames in the five arenas, the highest counts were 211 calls and 570,160 triangles on Platform 7, with no new program links. One cold and one repeat visit to Pages in desktop Chromium with SwiftShader, 5 Mbps down and 100 ms latency reached Tap to start at 10.07 and 6.79 seconds, then the first choice or home at 34.87 and 30.55 seconds from navigation with the film. Other local tests overlapped. Real phone frame times, heat, speakers, touch, native sharing and live group play remain unverified.
+
 ## Knockouts and the winner shot, 26 December
 
 Round finishes now follow the falling top, airborne ring-out or burst fragments with a point cue. Match wins frame the spinning winner with the player portrait and score. Cup wins show qualification or a gold trophy and confetti for the final. The shot shares the existing replay and rewards path, with no simulation changes.
