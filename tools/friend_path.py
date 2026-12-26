@@ -32,14 +32,15 @@ with sync_playwright() as pw:
         page.on("pageerror", lambda e: (errors.append(str(e)), print(e)))
         assert page.request.post(API + "/dev/invite", data={"code": code}).ok
         page.route("**/gifts.json", lambda route: route.fulfill(json=[fixture]))
-        page.add_init_script("window.__hold=1;window.__skip=true;localStorage.setItem('ripstorm-api','" + API + "')")
+        page.add_init_script("window.__skip=true;localStorage.setItem('ripstorm-api','" + API + "')")
         page.goto(BASE + "#gift-" + code)
         page.wait_for_function("window.__g")
         page.click("#load")
-        assert page.inner_text("#gn") == name
-        page.click("#gtrail")
         page.wait_for_function("document.querySelector('#tv').currentTime > .1")
-        page.click("#tshut")
+        assert page.locator("#film.on").is_visible()
+        assert not page.locator("#gift.on").count()
+        page.wait_for_selector("#gift.on")
+        assert page.inner_text("#gn") == name
         page.click("#gopen")
         for _ in range(3):
             page.click("#crate")

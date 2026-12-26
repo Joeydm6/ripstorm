@@ -154,8 +154,31 @@ function strikeHall() { sparks.userData.emit(0, -.4, 0, 60); hall.spark.intensit
 let gift = null, gT = 0, gHit = 0, gTap = 0, gOpen = -1; const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 async function findGift() { const m = /^#gift-([a-z0-9]{8,24})$/.exec(location.hash); if (!m || !crypto.subtle) return null; try { const raw = new TextEncoder().encode(m[1]), id = [...new Uint8Array(await crypto.subtle.digest('SHA-256', raw))].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16), g = (await (await fetch('gifts.json')).json()).find(x => x.id === id); if (g) try { localStorage.setItem('ripstorm-code', m[1]); } catch { } if (!g || me.gift === id) return null; const base = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveKey']), key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(g.salt), iterations: 150000 }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); return { ...JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(g.iv) }, key, b64(g.ct)))), id }; } catch { return null; } }
 function giftCard() { mode = 'gift'; setHall(true); show3?.drop(); show3 = null; gTap = 0; gOpen = -1; showGiftPortrait(gift.id); $('#gn').textContent = gift.name; $('#gline').textContent = gift.line; $('#gf0').textContent = gift.from || ''; show('gift'); audio.music('menu'); }
-click('#gopen', () => { mode = 'crate'; $('#ct').textContent = 'Tap the crate'; show('crate'); }); click('#gtrail', () => { const v = $('#tv'); v.src ||= 'trailer.mp4'; $('#film').classList.add('on'); audio.duck?.gain.setTargetAtTime(0, audio.ctx.currentTime, .1); v.play().catch(() => { }); });
-const shutFilm = () => { $('#tv').pause(); $('#film').classList.remove('on'); audio.duck?.gain.setTargetAtTime(1, audio.ctx.currentTime, .3); }; click('#tshut', shutFilm); $('#tv').onended = shutFilm;
+click('#gopen', () => { mode = 'crate'; $('#ct').textContent = 'Tap the crate'; show('crate'); });
+
+/* ---------- first visit film: the sound-enabled tap is required by iPhone Safari ---------- */
+const OPENING_KEY = 'ripstorm-opening-20261226', FILM_URL = 'trailer.mp4?v=20261226-2';
+const seenOpening = () => { try { return localStorage.getItem(OPENING_KEY) === '1'; } catch { return false; } };
+function opening(next, force = false) {
+  if (!force && seenOpening()) return next();
+  mode = 'opening'; audio.film(true);
+  const film = $('#film'), stage = film.querySelector('.filmStage'), video = $('#tv'), fault = film.querySelector('.filmFault');
+  let timer = 0, finished = false;
+  const clear = () => { clearTimeout(timer); video.onended = video.onerror = video.onstalled = video.onwaiting = video.onplaying = video.ontimeupdate = null; };
+  const release = () => { video.pause(); video.removeAttribute('src'); video.load(); };
+  const finish = (watched = true) => { if (finished) return; finished = true; clear(); release(); audio.film(false); stage.classList.remove('playing'); film.classList.remove('on'); if (watched && !force) try { localStorage.setItem(OPENING_KEY, '1'); } catch { } next(); };
+  const stalled = () => { if (finished) return; clearTimeout(timer); video.pause(); stage.classList.remove('playing'); fault.hidden = false; requestAnimationFrame(() => $('#filmRetry').focus()); };
+  const watch = () => { clearTimeout(timer); timer = setTimeout(stalled, 7500); };
+  const play = () => {
+    clearTimeout(timer);
+    fault.hidden = true; stage.classList.add('playing');
+    video.muted = !me.set.music && !me.set.sfx; video.src = FILM_URL; video.currentTime = 0; audio.init(); watch();
+    const attempt = video.play(); if (attempt) attempt.catch(stalled);
+  };
+  video.onended = () => finish(true); video.onerror = stalled; video.onstalled = watch; video.onwaiting = watch; video.onplaying = watch; video.ontimeupdate = watch;
+  $('#filmRetry').onclick = play; $('#filmContinue').onclick = () => finish(false);
+  fault.hidden = true; stage.classList.remove('playing'); release(); show('film'); play();
+}
 $('#crate').onclick = () => { if (gOpen >= 0) return; gTap++; gHit = 1; hall.spark.intensity = 90; sparks.userData.emit(0, .3, 1, 30); audio.play('big' + gTap % 3, .9, .9 + gTap * .08); vib(30); $('#ct').textContent = ['Tap the crate', 'It moved', 'Once more'][gTap] || ''; if (gTap >= 3) { gOpen = 0; flash = 1; audio.play('burst'); audio.play('thunder'); audio.play('cheer', .5); vib([60, 40, 120]); sparks.userData.emit(0, .4, 0, 110); setTimeout(() => { if (mode === 'crate') { pick = 0; giftPick(); } }, 1500); } };
 function giftPick(d = 0) { mode = 'start'; const n = gift.tops.length; pick = (pick + d + n) % n; const g = gift.tops[pick]; stage(g.build, true); if (d) hOrbT += d * 1.7; $('#start h2').textContent = 'Three came out. Keep one.'; $('#start .hd p').textContent = `${pick + 1} of ${n}`; $('#sn').textContent = g.name; $('#sn').classList.toggle('longGiftName', g.name.length >= 13); $('#sc').textContent = pick ? 'Surprise' : `Made for ${gift.name}`; $('#sl').textContent = g.line; $('#ss').innerHTML = bars(g.build); $('#sd').innerHTML = gift.tops.map((_, i) => `<i class="${i === pick ? 'o' : ''}"></i>`).join(''); const e = $('#sn'); e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); show('start'); }
 function giftTake() { const g = gift.tops[pick]; me.build = g.build; me.top = g.name; me.name = gift.name; for (const s of S.SLOTS) if (!me.owned[s].includes(g.build[s])) me.owned[s].push(g.build[s]); me.started = true; me.gift = gift.id; gift = null; store(); }
@@ -539,6 +562,7 @@ function board() { mode = 'panel'; show('board'); R.board(); }
 function settings() { mode = 'panel'; $('#nm').value = me.name; $('#mu').value = me.set.music; $('#fx').value = me.set.sfx; $('#vb1').checked = me.set.vib; $('#wd').checked = me.set.words; $('#rp').checked = me.set.replay; document.querySelectorAll('#gf button').forEach(b => b.setAttribute('aria-pressed', b.dataset.g === me.set.gfx)); $('#rs').textContent = 'Erase progress'; $('#rs').dataset.s = ''; show('settings'); }
 $('#nm').onchange = e => { me.name = e.target.value.trim().slice(0, 14) || 'You'; store(); }; $('#mu').oninput = e => { me.set.music = +e.target.value; audio.vol.music = me.set.music / 100; audio.apply(); store(); }; $('#fx').oninput = e => { me.set.sfx = +e.target.value; audio.vol.sfx = me.set.sfx / 100; audio.apply(); store(); }; $('#fx').onchange = () => audio.big(0); $('#wd').onchange = e => { me.set.words = e.target.checked; store(); }; $('#rp').onchange = e => { me.set.replay = e.target.checked; store(); }; $('#vb1').onchange = e => { me.set.vib = e.target.checked; store(); vib(40); };
 $('#testVoice').onclick = e => audio.testVoice(e.currentTarget);
+$('#watchFilm').onclick = () => opening(settings, true);
 click('#gf button', b => { me.set.gfx = b.dataset.g; store(); applySet(); settings(); }); click('#rs', b => { if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Tap again to erase everything'; return; } const s = me.set, account = me.account;
   try { localStorage.removeItem('ripstorm-highlights:' + (account || 'guest')); if (account) localStorage.removeItem('ripstorm-local:' + account); } catch { }
   me = FRESH(); me.set = s; if (account) me.account = account; store(); pick = 0; starter(); });
@@ -559,7 +583,7 @@ function frame(dt) { clock += dt; const port = cam.aspect < 1, far = port ? 1.5 
     else if (mode === 'lock') LK.hall(dt, wp, wt, port);
     else if (mode === 'start') { hOrbT += dt * .1; hOrb += (hOrbT - hOrb) * Math.min(1, dt * 3.2); const o = Math.sin(hOrb) * 1.05, D = port ? 8.6 : 6.2; wp.set(Math.sin(o) * D, port ? 1.6 : 1.2, Math.cos(o) * D); wt.set(port ? 0 : 1.1, port ? -.75 : 0, 0); }
     else { const o = .2 + Math.sin(clock * .25) * .1, pv = view === 'part', low = pv && (sel === 'punt' || sel === 'hoogtestuk'), D = port ? (pv ? 10.6 : 15) : (pv ? 6.4 : 8.4); wp.set(Math.sin(o) * D, low ? .1 : pv ? 2.3 : 1.7, Math.cos(o) * D); wt.set(port ? 0 : D * .27, port ? (pv ? -1.85 : -1.75) : .25, 0); } }
-  else { if (F && (mode === 'fight' || mode === 'end' || mode === 'brief' || mode === 'cine')) { if (!F.over && F.net) netStep(F, g); else if (!F.over) { acc += g; while (acc >= S.DT && !F.over) { S.step(F); acc -= S.DT; if (hist.length > 420) hist.shift(); hist.push({ t: F.t, s: F.tops.map(snap) }); } const q = F.over ? 1 : cl(acc / S.DT); F.tops.forEach(s => { s.rx = s.px + (s.x - s.px) * q; s.rz = s.pz + (s.z - s.pz) * q; }); } while (evi < F.events.length) onEvent(F.events[evi++]);
+  else { if (F && (mode === 'fight' || mode === 'end' || mode === 'brief')) { if (!F.over && F.net) netStep(F, g); else if (!F.over) { acc += g; while (acc >= S.DT && !F.over) { S.step(F); acc -= S.DT; if (hist.length > 420) hist.shift(); hist.push({ t: F.t, s: F.tops.map(snap) }); } const q = F.over ? 1 : cl(acc / S.DT); F.tops.forEach(s => { s.rx = s.px + (s.x - s.px) * q; s.rz = s.pz + (s.z - s.pz) * q; }); } while (evi < F.events.length) onEvent(F.events[evi++]);
       F.tops.forEach((s, i) => { s.T = F.t; rigs[i].fight(viewOf(s), g, clock); const v = cl(s.spin); if (mode === 'fight') { gb[i] += (v - gb[i]) * Math.min(1, dt * 2.2); setX(i, 0, v); setX(i, 1, Math.max(v, gb[i])); setX(i, 2, s.s.core === 'pulse' ? 1 - s.pulses / 4 : s.used ? 0 : cl(s.charge)); } audio.spin(i, s.alive ? s.spin : 0, s.rx); }); if (mode === 'fight') { { const c = String(Math.floor(F.t)); if (clkE.textContent !== c) clkE.textContent = c; } if (F.over) { if (!finishCalled) { finishCalled = true; audio.finishCall(F.cause); } endT += dt; if (endT > (F.cause === 'spinout' ? 1.5 : 1.25)) { if (!me.set.replay) finish(); else replay(); } } } }
     else if (mode === 'four') tickFour(g, dt);
     else if (mode === 'replay') stepReplay(dt);
@@ -571,7 +595,6 @@ function frame(dt) { clock += dt; const port = cam.aspect < 1, far = port ? 1.5 
     if (rigs[1]) rigs[0].g.visible = !(mode === 'brief' && !F);
     dress.tick(clock, dt, flash, cam); rain(dt); scene.userData.arena.userData.rodM.forEach(m => m.visible = m.position.x * cp.x + m.position.z * cp.z < 0);
     if (mode === 'replay') k = 1 - Math.exp(-dt * 9); else if (mode === 'vs') { const q = vsT; wp.set(Math.sin(q * .5 - .5) * 1.8, port ? 2.6 : 1.9, (port ? 10.6 : 7.4) - q * .6); wt.set(0, port ? 1 : .45, 0); }
-    else if (mode === 'cine') { if (cine) cineTick(dt, port); k = 1; }
     else if (mode === 'four') {
       const d = port ? (F.over ? 19 : 14) : 10;
       wp.set(0, d * .85, d * .8); wt.set(0, 0, 0);
@@ -582,7 +605,7 @@ function frame(dt) { clock += dt; const port = cam.aspect < 1, far = port ? 1.5 
       wp.set(Math.sin(orbit)*d, port ? 10 : 9, Math.cos(orbit)*d);
       wt.set(port ? 0 : 4*Math.cos(orbit), port ? -4 : 0, port ? 0 : -4*Math.sin(orbit));
     }
-    else if (mode === 'home' || mode === 'panel') { orbit += dt * .1; const d = port ? 8.8 : 6.6, s = port ? 0 : 1.9; wp.set(Math.sin(orbit) * d, 2.2, Math.cos(orbit) * d); wt.set(-Math.cos(orbit) * s, port ? -.7 : .1, Math.sin(orbit) * s); }
+    else if (mode === 'home' || mode === 'panel') { orbit += dt * .1; const d = port ? 12.6 : 8.9, s = port ? -.93 : .81; wp.set(Math.sin(orbit) * d, 2.2, Math.cos(orbit) * d); wt.set(-Math.cos(orbit) * s, port ? -.7 : .1, Math.sin(orbit) * s); }
     else if (mode === 'aim' || mode === 'wait') { wp.set(aim.pos * 1.6 + (port ? 1 : 1.5), port ? 6.4 : 4.2, port ? 14.6 : 10); wt.set(port ? .1 : .5, port ? -1.6 : .1, port ? 1.4 : .5); }
     else if (mode === 'brief' && !F) { wp.set(port ? 1.5 : 1, 2.4, port ? 5 : 3.4); wt.set(port ? 0 : 2.3, port ? -1.75 : .9, -3.5); }
     else if (mode === 'end' && R.hero(dt, wp, wt, port)) k = 1 - Math.exp(-dt * 2.4);
@@ -617,35 +640,6 @@ function frame(dt) { clock += dt; const port = cam.aspect < 1, far = port ? 1.5 
   if (mode !== 'replay') sparks.userData.tick(inHall ? dt : g); if (!window.__skip) bloomOn ? comp.render() : ren.render(inHall ? hall.scene : scene, cam); }
 const ready = document.fonts?.load ? Promise.all([document.fonts.load('900 40px Disp'), document.fonts.load('700 16px Txt')]).catch(() => { }) : Promise.resolve();
 const tick0 = () => new Promise(r => setTimeout(r, 0));
-/* ---------- opening cinematic: in from the sea, lightning, two tops drop and clash, the logo lands, the menu rises ---------- */
-// The first tap turns the sound on and jumps to the logo; a tap after that goes straight on. No tap is needed at all.
-let cine = null; const CL = { power: .95, straight: .95, pos: 0, tilt: .3 }, ease = x => x < .5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2, SKY = .3, SLAM = 4.9, OUT = 6.7;
-function cineSeed(a, b) { let best = [-1, 1]; for (let sd = 1; sd < 36; sd++) { const f = S.createFight([{ type: a, tune: S.NEUTRAL, launch: CL }, { type: b, tune: S.NEUTRAL, launch: CL }], sd, AR.bowl); while (!f.over && f.t < 3) S.step(f); if (f.over) continue; const h = f.events.filter(e => e.k === 'hit' && e.t > .35 && e.t < 1.3).reduce((m, e) => Math.max(m, e.p), 0); if (h > best[0]) best = [h, sd]; } return best[1]; }
-function startCine(next) { const rv = P.RIVALS.find(r => !me.riv[r.id]?.w && r.build.slagring !== me.build.slagring) || P.RIVALS[1]; mode = 'cine'; show(); setHall(false); foe = rv; setRigs(me.build, rv.build); F = null;
-  const h = $('#home'); h.classList.add('on'); h.style.visibility = 'hidden'; const r = h.querySelector('.logo').getBoundingClientRect(); h.classList.remove('on'); h.style.visibility = '';
-  const el = $('#cine'), img = el.querySelector('img'); Object.assign(img.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', opacity: 0 }); el.classList.add('on'); el.onpointerup = cineTap;
-  cine = { t: 0, next, rv, seed: cineSeed(me.build, rv.build), r, el, img, p: new T.Vector3(Math.sin(SKY) * 5, 22, Math.cos(SKY) * 5), q: new T.Vector3(0, 0, 0) }; cp.copy(cine.p); ct.copy(cine.q); orbit = SKY; audio.crowd(.18); }
-function cineLaunch() { const c = cine; c.go = true; F = S.createFight([{ type: me.build, tune: S.NEUTRAL, launch: CL }, { type: c.rv.build, tune: S.NEUTRAL, launch: CL }], c.seed, AR.bowl); hist = []; acc = evi = 0; ts = 1; stop = slow = endT = 0; log = { hits: [0, 0], big: [0, 0] }; gunT = 9; audio.play('rip', 1); audio.play('servo', .6); dress.cheer(.7); }
-function cineSlam() { const c = cine; c.slam = true; F = null; setRigs(me.build); flash = 1; shake = .38; fovK = 1; lines = 1; dress.cheer(1); audio.big(0); audio.play('thunder', .35); audio.play('cheer', .42); audio.announce('title'); strike([4, 16, -3], [0, 1.4, 0], .14); ringAt(0, .1, 0, 4.2); sparks.userData.emit(0, .4, 0, 40);
-  const { r, img } = c, vw = innerWidth, vh = innerHeight, s0 = Math.min(1.35, vw * .86 / r.width), dx = vw / 2 - (r.left + r.width / 2), dy = vh * .42 - (r.top + r.height / 2), mid = `translate(${dx}px,${dy}px) scale(${s0})`, toMenu = c.next === home0;
-  img.animate([{ transform: `translate(${dx}px,${dy}px) scale(${s0 * 2.6})`, opacity: 0, filter: 'brightness(4)' }, { offset: .1, transform: `translate(${dx}px,${dy}px) scale(${s0 * .93})`, opacity: 1, filter: 'brightness(2.2)' }, { offset: .17, transform: `translate(${dx}px,${dy}px) scale(${s0 * 1.04})`, filter: 'brightness(1)' }, { offset: .24, transform: mid, opacity: 1 }, { offset: .55, transform: mid, opacity: 1 }, toMenu ? { transform: 'none', opacity: 1 } : { transform: `translate(${dx}px,${dy - 30}px) scale(${s0 * .9})`, opacity: 0 }], { duration: (OUT - SLAM) * 1000, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'forwards' }); }
-function cineEnd() { const c = cine; if (!c || c.done) return; c.done = true; if (!c.slam) cineSlam(); audio.stopAnnouncement(); F = null; c.el.onpointerup = null; const n = c.next; cine = null; n(); setTimeout(() => { c.el.classList.remove('on'); c.img.getAnimations().forEach(a => a.cancel()); c.img.style.opacity = 0; }, n === home0 ? 60 : 380); if (n !== home0) flash = 1; }
-function cineTap() { const c = cine; if (!c) return; if (c.t < SLAM - .05) { if (!c.go) cineLaunch(); c.t = SLAM - .05; flash = Math.max(flash, .6); } else cineEnd(); }
-function cineTick(dt, port) { const c = cine; c.t += dt; const t = c.t;
-  if (t - dt < SLAM - .6 && t >= SLAM - .6) audio.play('intro', .85);
-  $('#cine b').textContent = audio.on ? (t < SLAM ? 'Tap to skip' : '') : 'Tap for sound';
-  // down out of the storm in a spiral, two strikes light the platform, the tops drop in
-  if (t < 2.05) { const k = ease(Math.min(1, t / 2.05)), a = SKY + k * .7, r = lerp(5, port ? 12 : 10, k); wp.set(Math.sin(a) * r, lerp(22, port ? 3.4 : 2.6, k), Math.cos(a) * r); wt.set(0, lerp(0, .5, k), 0); if (t >= .85 && !c.go) cineLaunch();
-    for (const [at, x, z] of [[.3, 9, -8], [1.25, -7, 10]]) if (t - dt < at && t >= at) { flash = .9; strike([x + 2, 18, z - 1], [x, 2.5, z], .16); dress.cheer(.5); audio.play('thunder', .9); } }
-  else { if (!c.go) cineLaunch();
-    if (!c.slam) { // low and close at the rim, slowly around the clash
-      const u = t - 2.05; let x = 0, z = 0, sp = 2; if (F) { F.tops.forEach(s => { x += (s.rx ?? s.x) / 2; z += (s.rz ?? s.z) / 2; }); sp = Math.hypot(F.tops[0].x - F.tops[1].x, F.tops[0].z - F.tops[1].z); }
-      c.sp = (c.sp ?? sp) + (sp - (c.sp ?? sp)) * Math.min(1, dt * 3); const a = SKY + .7 + u * .3, d = lerp(port ? 10.5 : 8, (port ? 7 : 5.2) + c.sp * (port ? .8 : .62), ease(Math.min(1, u / 1.6))), y = lerp(port ? 3.4 : 2.6, port ? 3 : 1.9, ease(Math.min(1, u / 1.4))); wp.set(x * .5 + Math.sin(a) * d, y, z * .5 + Math.cos(a) * d); wt.set(x * .8, .35, z * .8); orbit = a; if (t >= SLAM) cineSlam(); }
-    else { // pull back and up into the menu shot
-      const k = ease(Math.min(1, (t - SLAM) / (OUT - SLAM - .2))), d = port ? 8.8 : 6.6, sh = port ? 0 : 1.9; orbit += dt * .1 * k; const hp = new T.Vector3(Math.sin(orbit) * d, 2.2, Math.cos(orbit) * d), ht = new T.Vector3(-Math.cos(orbit) * sh, port ? -.7 : .1, Math.sin(orbit) * sh);
-      if (!c.from) c.from = [cp.clone(), ct.clone()]; wp.lerpVectors(c.from[0], hp, k); wt.lerpVectors(c.from[1], ht, k); if (t >= OUT) cineEnd(); } }
-  if (!c.go) rigs.forEach(r => r.g.position.set(0, -20, 0)); else if (F && F.t < .35) rigs.forEach(r => r.g.position.y += (1 - F.t / .35) ** 2 * 9); }
-const home0 = () => home();
 // Shaders compile for the render path in use only (bloom or direct), in parallel where the browser allows it.
 async function compileFor(s) { if (window.__skip) return; ren.setRenderTarget(bloomOn ? comp.readBuffer : null); try { await ren.compileAsync(s, cam); } catch (e) { } ren.setRenderTarget(null); }
 const draw1 = s => { if (window.__skip) return; rp.scene = s; bloomOn ? comp.render() : ren.render(s, cam); };
@@ -662,27 +656,25 @@ async function warm() { const lt = $('#lt'); lt.textContent = 'Casting parts'; a
   lt.textContent = 'Lighting the arena'; await tick0(); await warmScenes(); }
 // The other parts are cast one at a time while the phone has nothing to do, never during a launch or a fight.
 const warmed = new Set();
-function castRest() { const q = []; for (const v of [.36, .56]) for (const a of P.FAM) for (const s of S.SLOTS) q.push([v, a, s]); const busy = () => ['aim', 'fight', 'replay', 'vs', 'cine'].includes(mode);
+function castRest() { const q = []; for (const v of [.36, .56]) for (const a of P.FAM) for (const s of S.SLOTS) q.push([v, a, s]); const busy = () => ['aim', 'fight', 'replay', 'vs', 'opening'].includes(mode);
   const go = d => { if (!q.length) return; if (busy() || (d && d.timeRemaining && d.timeRemaining() < 8)) return later(); const [v, a, s] = q.shift(); K.setQuality(v); K.buildTop(W, a, { only: s }); later(); }, later = () => window.requestIdleCallback ? requestIdleCallback(go, { timeout: 1500 }) : setTimeout(go, 120); later(); }
 // Auto quality may turn bloom off. That never happens mid-fight: it waits for a quiet screen and compiles the direct path first.
-let wantFast = false; async function goFast() { if (!wantFast || !bloomOn || ['aim', 'fight', 'replay', 'vs', 'cine'].includes(mode)) return; wantFast = false; bloomOn = false; if (!warmed.has('direct')) await warmScenes(); size(); }
+let wantFast = false; async function goFast() { if (!wantFast || !bloomOn || ['aim', 'fight', 'replay', 'vs', 'opening'].includes(mode)) return; wantFast = false; bloomOn = false; if (!warmed.has('direct')) await warmScenes(); size(); }
 const pendingGift = findGift();
 ready.then(async () => { applySet(); await warm(); gift = await pendingGift; castRest(); audio.load(); const next = () => gift ? giftCard() : me.started ? home() : starter(); const go = () => { $('#load').onclick = null; audio.init(); $('#load').style.opacity = 0; $('#load').style.pointerEvents = 'none'; setTimeout(() => $('#load').remove(), 450); next(); }; mode = 'boot'; setRigs(me.build); wp.set(3, 2.2, 8); frame(.016);
-  // If autoplay is blocked, unlock audio before the logo cue instead of skipping it on the first tap.
+  // Every new player deliberately starts the one opening film: this keeps video sound working in Safari.
   const openIntro = () => {
     const cover = $('#load');
     cover.onclick = cover.onkeydown = null;
     audio.init();
-    startCine(gift ? giftCard : me.started ? home0 : starter);
+    opening(next);
     cover.style.opacity = 0; cover.style.pointerEvents = 'none';
     setTimeout(() => cover.remove(), 700);
   };
-  if (window.__hold || (!reduce && audio.ctx && !audio.on && (audio.vol.sfx || audio.vol.music))) {
-    const cover = $('#load');
-    cover.classList.add('rdy'); cover.setAttribute('role', 'button');
-    $('#lt').textContent = 'Tap to start';
-    cover.onclick = window.__hold ? go : openIntro;
-    cover.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') cover.click(); };
-  } else if (reduce) go(); else openIntro();
+  const cover = $('#load');
+  cover.classList.add('rdy'); cover.setAttribute('role', 'button');
+  $('#lt').textContent = 'Tap to start';
+  cover.onclick = window.__hold ? go : openIntro;
+  cover.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') cover.click(); };
   window.__g = { frame, T, cam, canvas: ren.domElement, get rigs() { return rigs; }, get show3() { return show3; }, stage, hall, dress, strike, setHall, setView, setSel: s => { sel = s; }, foe: i => { foe = P.RIVALS[i]; }, setRigs, S, P, set mode(m) { mode = m; }, set pull(v) { pull = v; }, get rep() { return rep; }, set flash(v) { flash = v; }, get gift() { return gift; }, get F() { return F; }, get mode() { return mode; }, get me() { return me; }, launch, start: i => start(P.RIVALS[i]), shop, home, aimUp, stats: () => ren.info.render.triangles };
-  if (!window.__hold) { let last = performance.now(); ren.setAnimationLoop(n => { const ms = n - last; last = n; if (document.hidden) return; frame(Math.min(.05, ms / 1000)); if (me.set.gfx === 'auto' && ms < 200 && mode !== 'boot') { fpsT += ms; if (++fpsN >= 90) { const a = fpsT / fpsN; if (a > 21) { if (PR > 1.5) PR = 1.5; else if (bloomOn) wantFast = true; else PR = Math.max(1, PR - .25); size(); } fpsN = fpsT = 0; } } if (wantFast) goFast(); }); } });
+  if (!window.__hold) { let last = performance.now(); ren.setAnimationLoop(n => { const ms = n - last; last = n; if (document.hidden || mode === 'opening') return; frame(Math.min(.05, ms / 1000)); if (me.set.gfx === 'auto' && ms < 200 && mode !== 'boot') { fpsT += ms; if (++fpsN >= 90) { const a = fpsT / fpsN; if (a > 21) { if (PR > 1.5) PR = 1.5; else if (bloomOn) wantFast = true; else PR = Math.max(1, PR - .25); size(); } fpsN = fpsT = 0; } } if (wantFast) goFast(); }); } });

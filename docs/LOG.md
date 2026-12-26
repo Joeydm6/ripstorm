@@ -2,6 +2,10 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Opening film and home player, 26 December
+
+The optional trailer left the crew out and the home portrait was easy to miss. Replaced the two intros with a single 16-second opening, four illustrated pairings, recorded 3D clashes and a new score. The first tap starts it. Checked the full film, gift handoff, replay, return visit and a failed download in Chromium. Reviewed the encoded frames and audio. The first menu pass obscured the top in landscape. Reframed the camera and moved the player caption below the face. Checked the menu at 390×780, 360×660 and 780×390 and played a CPU round through the report.
+
 ## Cobalt curl height, 26 December
 
 The short cut needed a little more height. Raised the curls slightly and refreshed the offline cache. Verified the gift, a round and the exported card after reload in Chromium.

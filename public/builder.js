@@ -7,6 +7,7 @@ const HAIR_COLOR = ['#15191b', '#55382b', '#b35c34', '#d7e8e4'];
 const JACKET = ['#f5e90a', '#ee4f1c', '#6ff0e2', '#e4f9ff'];
 const GLOVES = ['#182a2c', '#f5e90a', '#ee4f1c', '#6ff0e2'];
 let c, mini, editor;
+let homePlayer;
 
 const value = () => ({ skin: 2, hair: 0, hairColor: 0, jacket: 0, gloves: 0, ...(c.me.builder || {}) });
 const save = next => { c.me.builder = { ...value(), ...next }; c.store(); draw(); };
@@ -45,6 +46,17 @@ function draw() {
   const canvas = $('#builderCanvas'); if (canvas) canvas.innerHTML = shownPortrait(false);
   for (const button of editor?.querySelectorAll('[data-k]') || []) button.setAttribute('aria-pressed', String(+button.dataset.v === b[button.dataset.k]));
   for (const button of editor?.querySelectorAll('[data-portrait]') || []) button.setAttribute('aria-pressed', String((button.dataset.portrait === 'personal') === personalOn()));
+  drawHomePlayer();
+}
+
+function drawHomePlayer() {
+  if (!homePlayer) return;
+  const personalArt = personalOn();
+  homePlayer.classList.toggle('personal', personalArt);
+  homePlayer.innerHTML = `<div class="homePlayerArt">${shownPortrait(true)}</div><div class="homePlayerCopy"><small>Your builder</small><b></b><span></span></div>`;
+  const [name, top] = homePlayer.querySelectorAll('.homePlayerCopy b,.homePlayerCopy span');
+  name.textContent = c.me.name || 'Builder';
+  top.textContent = c.me.top || 'First top';
 }
 
 function open() { editor.classList.add('on'); draw(); }
@@ -84,6 +96,8 @@ export function init(ctx) {
   renderEditor();
   document.body.append(editor);
   mini = document.createElement('div'); mini.id = 'builderMini'; mini.setAttribute('aria-hidden', 'true'); document.body.append(mini);
+  homePlayer = document.createElement('div'); homePlayer.id = 'homePlayer'; homePlayer.setAttribute('aria-hidden', 'true');
+  $('#home').append(homePlayer);
   setting.onclick = () => { renderEditor(); open(); };
   editor.addEventListener('click', e => { const button = e.target.closest('[data-k]'); if (button) save({ [button.dataset.k]: +button.dataset.v }); const kind = e.target.closest('[data-portrait]'); if (kind) choosePortrait(kind.dataset.portrait); if (e.target.closest('.portraitShare')) sharePortrait(); });
   const show = () => { const mode = ['shop', 'aim', 'end', 'home'].find(id => $('#' + id)?.classList.contains('on')); if (mode && mode !== mini.dataset.mode) draw(); mini.dataset.mode = mode || ''; };

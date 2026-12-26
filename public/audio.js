@@ -11,7 +11,7 @@ export const audio = { ctx: null, buf: {}, vol: { music: .7, sfx: .9 }, want: 'm
     this.master.threshold.value = -9; this.master.knee.value = 10;
     this.master.ratio.value = 8; this.master.attack.value = .003; this.master.release.value = .15;
     // Leave headroom for simultaneous finish, impact and crowd transients.
-    const output = c.createGain(); output.gain.value = .8;
+    const output = this.output = c.createGain(); output.gain.value = .8;
     this.master.connect(output); output.connect(c.destination);
     this.mg = c.createGain(); this.sg = c.createGain();
     this.duck = c.createGain(); this.ambience = c.createGain();
@@ -57,6 +57,7 @@ export const audio = { ctx: null, buf: {}, vol: { music: .7, sfx: .9 }, want: 'm
     }
   },
   get on() { return this.ctx?.state === 'running'; },
+  film(active) { if (this.output) this.output.gain.value = active ? 0 : .8; },
   apply() { if (!this.ctx) return; this.mg.gain.value = this.vol.music * .5; this.sg.gain.value = this.vol.sfx; },
   music(n) { this.want = n; if (!this.ctx || !this.buf[n] || this.cur?.n === n) return; const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), g = c.createGain(); if (this.cur) { this.cur.g.gain.setTargetAtTime(0, t, .25); this.cur.s.stop(t + 1.5); } s.buffer = this.buf[n]; s.loop = true; s.loopStart = .2; s.loopEnd = .2 + LOOP[n]; g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(n === 'battle' ? .72 : 1, t, n === 'battle' ? .05 : .5); s.connect(g); g.connect(this.mg); s.start(t, .2); this.cur = { n, s, g }; },
   // before the first tap the context is suspended: sounds are dropped instead of piling up and firing all at once on the tap
