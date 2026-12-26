@@ -12,4 +12,17 @@ export function odds(q, n = 48) { const won = { spinout: 0, ringout: 0, burst: 0
   return { win: w / n, won, lost, match: f(q.pts?.[0] || 0, q.pts?.[1] || 0) }; }
 // every single tuning change you may make this round, measured
 export function options(q) { const L = [[null, 0]]; for (const k of ['weight', 'clamp', 'tip']) for (const v of [-1, 0, 1]) if (v !== (q.prev[k] || 0)) L.push([k, v]); return L.map(([k, v]) => { const tune = { ...q.prev }; if (k) tune[k] = v; return { k, v, ...odds({ ...q, tune }, q.n || 40) }; }); }
-if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.onmessage = e => self.postMessage({ id: e.data.id, r: e.data.scout ? options(e.data.scout) : measure(e.data.build) });
+// Every candidate is evaluated with the same seeds and launches. This only runs
+// after a finished loss, in a worker, so it cannot interrupt a fight.
+export function recommend(q) {
+  const base = odds(q, q.n || 32), candidates = [];
+  for (const slot of S.SLOTS) for (const family of Object.keys(S.TYPES)) {
+    if (q.me[slot] === family) continue;
+    const build = { ...q.me, [slot]: family }, result = odds({ ...q, me: build }, q.n || 32);
+    const saves = (base.lost[q.cause] || 0) - (result.lost[q.cause] || 0);
+    if (result.win >= base.win && result.match > base.match) candidates.push({ slot, family, result, score: result.match - base.match + saves * .15 });
+  }
+  candidates.sort((a, b) => b.score - a.score || b.result.match - a.result.match);
+  return { base, best: candidates[0] };
+}
+if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) self.onmessage = e => self.postMessage({ id: e.data.id, r: e.data.scout ? options(e.data.scout) : e.data.coach ? recommend(e.data.coach) : measure(e.data.build) });
