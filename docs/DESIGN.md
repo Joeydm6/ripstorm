@@ -32,7 +32,7 @@ You build a top, launch it once and watch whether you built better than your fri
 
 Menu, first top, workshop with 24 parts and test bench, five rivals with home arenas, scouting, physical rip with a graded result, fight, finish replays, round report with measured matchup odds, a case with a cosmetic look after every win, the locker with 74 looks and shard forging, local leaderboard, settings, gift crate, opening film.
 
-Each page start plays the 16-second film with all eight players after the start tap, even on a returning device. Returning to the menu during play does not restart the film. Settings can replay it. Only a playback failure offers retry or continuation. To rebuild, run python tools/duels.py, python tools/opening_score.py and python tools/opening.py from the repository root with ffmpeg available. Review out/duels/new.mp4 before copying it to public/trailer.mp4 and updating the film version in game.js.
+A normal page start plays the 16-second film with all eight players after the start tap. A signed-in player who has a top and opens a cup or duel link can resume directly from the first tap. Returning to the menu during play does not restart the film. Settings can replay it. Only a playback failure offers retry or continuation. To rebuild, run python tools/duels.py, python tools/opening_score.py and python tools/opening.py from the repository root with ffmpeg available. Review out/duels/new.mp4 before copying it to public/trailer.mp4 and updating the film version in game.js.
 
 ## Current local build
 

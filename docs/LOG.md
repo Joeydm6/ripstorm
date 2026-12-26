@@ -2,6 +2,16 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Storm Cup mobile release rehearsal, 26 December
+
+Two connection failures reproduced in the earlier rehearsal. A third test showed that repeated drops could leave a socket in CLOSING and an old server timer could expire before the next absence was due. The client now waits for its own seat snapshot, resends only an unaccepted launch, keeps a playing track and recovers a missed round from the server. An authenticated cup or duel link skips the 16-second film. A fresh disconnect gets a fresh 30 seconds. When both players are away the clock pauses. The server keeps a finished cup room available to its two players for two minutes.
+
+- Chromium passed the synthetic gift and film, account switch, fast cup resume, practice, draw, spectator exit, disconnect during launch, second disconnect during playback, full reload during the decisive round and return to the bracket. The server passed a second disconnect before the first timer expired, the 30-second forfeit, seat restoration, byes, walkovers and 3, 5, 6, 8 and 10 player cups. The series run matched 178 rounds across 50 matches. Standings rollover and challenge tests passed.
+- A member can follow the server's locked rounds in order. The bracket hides a finish during playback and lets a viewer watch or reveal the final. The state API carries recorded results. The spectator test in Chromium and WebKit caught up on queued rounds, compared both players' seeds, checked reversed seat order and the winner and confirmed no spectator rewards. It also checked the next cup's defending title. Existing reaction behavior stayed unchanged.
+- Inspected the draw, final entrance, live view, bracket, championship banner and downloaded 1080 x 1920 PNG with synthetic accounts. The first export had an empty band and the wrong score perspective for a winner in slot B. The revised card uses the storm background, portrait, trophy, winning build when available, winner-first score, finish and route. The share file is prepared before the tap. A stale round caption in the accelerated result screenshot is now cleared on finish.
+- Capped automatic rendering on dense touch screens, reduced offscreen buffers and stopped rendering behind the bracket. The performance probe measured 162 to 166 draw calls, 539k triangles and zero new shader links in battle. The screen tour, four-top exhibitions and first-match paths passed. An offline cache installation timed out during concurrent tests. Two separate reruns passed offline restart, match and career.
+- WebKit with the iPhone 13 profile passed practice, rotation between portrait and landscape layouts, a CPU match and fitting the prize. The Windows WebKit build has no Web Audio and showed the muted fallback. Chromium loaded all 36 audio clips. Still verify the native share sheet, sound after a lock, real Wi-Fi to cellular handoff, sustained frame rate and heat on physical hardware. Local tests used isolated Workers and synthetic accounts. Release the Worker before Pages.
+
 ## Storm Cup rehearsal, 26 December
 
 Reviewed 52d598c for the 27 December tournament. Investigation only. No gameplay, account, deployment or milestone changes. The local illustrated report and host checklist are in out/Storm-Cup.html.

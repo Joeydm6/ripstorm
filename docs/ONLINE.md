@@ -7,7 +7,7 @@ Accounts, cloud save and live fights. A Cloudflare Worker (`server/`) is the onl
 - **Account:** name and password, no e-mail. The gift code is the invite: the Worker hashes it the same way the gift link does (first 16 hex of SHA-256) and finds it in `invites`. One account per code. Passwords are PBKDF2-SHA256 with a salt per player. Sign-in returns a token signed with `SESSION_KEY`, valid 180 days.
 - **Cloud save:** the whole progress object in `saves`. Progress is scoped to the signed-in account. XP and edit time decide conflicts. A fresh browser with equal XP restores the account. Replay clips stay on the device.
 - **Room:** a five-letter code and a link (`#room-ABCDE`). A Durable Object per room holds two seats, the score and the round. When both players have ripped, it runs `public/sim.js` for the whole round, keeps the seed and both launches, and sends the track (30 frames per second, about 60 to 90 KB) and all events to both phones. The phones only play it back, so both see the same fight. Seat 2 sees the bowl turned half a circle, so each player rips from the near side.
-- **Dropping out:** the phone reconnects on its own for 30 seconds. After 30 seconds the other player gets the round.
+- **Dropping out:** the phone checks the socket when it returns to the foreground. It waits for the server seat before resending an unconfirmed launch. After 30 seconds away, a player loses one round to the connected opponent. When both are away, the first to return starts a fresh grace period. A same-tab reload remembers the room, round and pending launch. A completed cup room permits its players to reconnect for two minutes to finish playback.
 - **Rematch:** both tap Rematch, the room starts over.
 - **Rivalries:** `GET /rivals` with the account token returns only that player's completed live-duel history. Every row has `id`, `name`, `wins`, `losses`, `mine_score`, `rival_score` and ISO `played`. A match is written once when it finishes. A rematch has a new server match number, while reconnecting does not create another row.
 - **Rewards:** The Worker calculates live XP, scrap, part drops and cases separately from browser saves. Offline awards and imported equipment are still client-controlled. Do not treat the whole inventory as verified or allow trades based on it.
@@ -58,17 +58,24 @@ Confirm `{"ok":true}`. The player can then sign in with the new password. Do not
 
 ## Test locally
 
-In **Versus friends**, choose 3–10 seats and share the cup link. Eight seats are selected by default. The host checks attendance and starts the draw with at least three present players, even when all seats are filled. A no-show can be reversed until the draw. Unclaimed seats are simply left out. The server shuffles the present players once and distributes byes to reach the next power of two. After the draw, the host may confirm a no-show for an uncontested pairing to advance the opponent without awarding match rewards. A completed result is final. Older automatic cups still draw at capacity. Reopen the link to resume. Members can watch the latest played round from the bracket. They cannot send launches through this view.
+In **Versus friends**, choose 3–10 seats and share the cup link. Eight seats are selected by default. The host checks attendance and starts the draw with at least three present players, even when all seats are filled. A no-show can be reversed until the draw. Unclaimed seats are simply left out. The server shuffles the present players once and distributes byes to reach the next power of two. After the draw, the host may confirm a no-show for an uncontested pairing to advance the opponent without awarding match rewards. A completed result is final. Older automatic cups still draw at capacity. Reopen the link to resume. Members can practise in the lobby and follow a match without taking a seat. The viewer sees server-locked rounds in order using the watch endpoint with an optional after cursor. No launch, award or standings operation runs for the viewer. The bracket presentation delays the score and downstream pairings during playback. A spectator can watch the finish or explicitly reveal the champion. The state API still contains the recorded result.
 
-Run these from server/ with isolated local test accounts. The first three commands start their own temporary Worker.
+Both finalists and spectators use the same server target time for the entrance. Late arrivals get a short local countdown. The browser prepares a 1080 by 1920 PNG before the share tap. A missing share sheet falls back to download. A dedicated honours object inside the existing tournament namespace records one title per cup and the most recent champion across cups.
+
+Deploy the Worker first. Then regenerate public/sw.js and release the client. A previous client can still use the latest-round watch endpoint.
+
+Run these from server/ with isolated local test accounts. The first four commands start their own temporary Worker.
 
     node challenge.test.mjs --ui
     node challenge.test.mjs --series
     node cup-local.mjs
+    node cup-ui.mjs
     node season.test.mjs
 
     cd server && npm run dev        # Worker on http://localhost:8787, a Durable Object stands in for Neon
     cd server && npm test           # two players: sign up, private saves, reset, full match, rivalry history, rematch, reconnect and 30-second forfeit
+
+For WebKit set CUP_ENGINE to webkit, run node cup-ui.mjs --spectator in server/ and python tools/first_match.py from the project root. The Windows WebKit build can lack Web Audio. Check sound and the native share sheet on an iPhone.
 
 The game on `http://localhost:8080` talks to the local Worker on its own. Test invites come from `POST /dev/invite`, which only exists without `DATABASE_URL`.
 

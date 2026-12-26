@@ -91,7 +91,7 @@ Done when:
 
 Run weekly competitions within a monthly season. Expand the eight-player cup to 3–10 players. Add spectating, reactions, champion titles, a special champion entrance and a louder crowd for close finals.
 
-The bracket accepts 3–10 participants. Members can replay the last completed round. Each member can change one bracket reaction. A 2–2 final raises the crowd and a banner celebrates the champion. Continuous viewing and a returning champion entrance remain open. A three-player cup test disconnects a player for a round and restores their seat and score.
+The bracket accepts 3–10 participants. Members can replay the last completed round. Each member can change one bracket reaction. A 2–2 final raises the crowd and a banner celebrates the champion. Members can follow consecutive locked rounds, practise in the lobby and see their next pairing. The final has a timed entrance and a portrait-format champion card. Winners keep a title count and the latest champion returns in gold. A three-player cup test disconnects a player for a round and restores their seat and score.
 
 Done when:
 - [x] A tournament with 3, 5, 6, 8 or 10 players runs start to finish without help, including byes and disconnects.
