@@ -2,6 +2,7 @@
 const portraits = new Map([
   ['94c7670661accf5c', 'img/crimson.webp'],
   ['4beb8c8f88e91d4f', 'img/emerald.webp'],
+  ['6597f95b61875c14', 'img/copper.webp'],
 ]);
 
 export const portraitSrc = id => portraits.get(id) || '';
