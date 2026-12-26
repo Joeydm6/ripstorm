@@ -2,6 +2,7 @@
 // The browser never holds a database key. Only this Worker talks to Neon, with DATABASE_URL as a secret.
 // A room is a Durable Object. When both players have ripped, it runs sim.js for the whole round and sends the result to both phones.
 import { createFight, step, DT, NEUTRAL, POINTS } from '../../public/sim.js';
+import { standings } from './season.js';
 import { neon } from '@neondatabase/serverless';
 import { DurableObject } from 'cloudflare:workers';
 export { Challenge } from './challenge.js';
@@ -24,6 +25,8 @@ function neonStore(env) { const sql = neon(env.DATABASE_URL); return {
   getSave: async id => (await sql`select data, updated from saves where player = ${id}`)[0] || null,
   putSave: async (id, data) => { await sql`insert into saves (player, data, updated) values (${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict (player) do update set data = excluded.data, updated = now()`; },
   resetPass: async (name, pass, salt) => (await sql`update players set pass = ${pass}, salt = ${salt} where lower(name) = lower(${name}) returning id, name`)[0] || null,
+  seasons: async () => standings(await sql`select a.name as a, b.name as b, w.name as winner, m.created
+    from matches m join players a on a.id=m.a join players b on b.id=m.b join players w on w.id=m.winner`),
   rivals: async id => await sql`with mine as (
       select *, case when a = ${id} then b else a end as rival,
         case when winner = ${id} then 1 else 0 end as won,
@@ -43,6 +46,11 @@ export class Store extends DurableObject { // local only: the same calls on Dura
   async putSave(id, data) { await this.ctx.storage.put('s:' + id, { data, updated: new Date().toISOString() }); }
   async resetPass(name, pass, salt) { const p = await this.player(name); if (!p) return null; Object.assign(p, { pass, salt }); await this.ctx.storage.put('p:' + p.name.toLowerCase(), p); return { id: p.id, name: p.name }; }
   async match(m) { const k = 'm:' + m.room; if (await this.ctx.storage.get(k)) return; await this.ctx.storage.put(k, { ...m, created: new Date().toISOString() }); }
+  async seasons() {
+    const people = new Map([...(await this.ctx.storage.list({ prefix: 'p:' })).values()].map(p => [p.id, p.name]));
+    const games = [...(await this.ctx.storage.list({ prefix: 'm:' })).values()];
+    return standings(games.map(m => ({ created: m.created, a: people.get(m.a), b: people.get(m.b), winner: people.get(m.winner) })));
+  }
   async rivals(id) { const rows = await this.ctx.storage.list({ prefix: 'm:' }), people = [...(await this.ctx.storage.list({ prefix: 'p:' })).values()], out = new Map(); for (const m of rows.values()) { if (m.a !== id && m.b !== id) continue; const mineA = m.a === id, rival = mineA ? m.b : m.a; let r = out.get(rival); if (!r) { const p = people.find(x => x.id === rival); if (!p) continue; r = { id: p.id, name: p.name, wins: 0, losses: 0 }; out.set(rival, r); } if (m.winner === id) r.wins++; else r.losses++; if (!r.played || r.played < m.created) Object.assign(r, { mine_score: mineA ? m.scoreA : m.scoreB, rival_score: mineA ? m.scoreB : m.scoreA, played: m.created }); } return [...out.values()].sort((a, b) => b.played.localeCompare(a.played)); }
   async invite(code) { if ((await this.ctx.storage.get('inv:' + code)) === undefined) await this.ctx.storage.put('inv:' + code, null); } }
 const store = env => env.DATABASE_URL ? neonStore(env) : env.STORE.get(env.STORE.idFromName('dev'));
@@ -67,6 +75,11 @@ export default { async fetch(req, env) {
     if (path === '/save') { const u = await who(env, (req.headers.get('Authorization') || '').replace('Bearer ', '')); if (!u) return json(h, { error: 'Sign in again.' }, 401); const db = store(env);
       if (req.method === 'GET') return json(h, (await db.getSave(u.id)) || { data: null });
       if (req.method === 'PUT') { const t = await req.text(); if (t.length > 200000) return json(h, { error: 'Save too big.' }, 413); await db.putSave(u.id, JSON.parse(t).data); return json(h, { ok: true }); } }
+    if (path === '/seasons' && req.method === 'GET') {
+      const u = await who(env, (req.headers.get('Authorization') || '').replace('Bearer ', ''));
+      if (!u) return json(h, { error: 'Sign in again.' }, 401);
+      return json(h, await store(env).seasons());
+    }
     if (path === '/rivals' && req.method === 'GET') { const u = await who(env, (req.headers.get('Authorization') || '').replace('Bearer ', '')); if (!u) return json(h, { error: 'Sign in again.' }, 401); return json(h, { rivals: await store(env).rivals(u.id) }); }
     const cup = /^\/tournament\/([A-Z0-9]{5})(?:\/(join|room|start))?$/.exec(path);
     if (cup) { const u = await who(env, (req.headers.get('Authorization') || '').replace('Bearer ', '')); if (!u) return json(h, { error: 'Sign in again.' }, 401);
