@@ -69,6 +69,8 @@ export function roll(me, rnd = Math.random) { const L = state(me); L.cases++; L.
   const pool = ITEMS.filter(i => i.r === r), fresh = pool.filter(i => !L.own.includes(i.id)), from = fresh.length && rnd() < .8 ? fresh : pool, it = from[rnd() * from.length | 0], dup = L.own.includes(it.id);
   if (dup) L.frag += RAR[r].frag; else L.own.push(it.id);
   return { id: it.id, dup, frag: dup ? RAR[r].frag : 0 }; }
+// Live matches receive this result from the server. Apply its outcome without rolling again.
+export function grant(me, prize) { if (!prize?.id) return null; const L = state(me), it = get(prize.id); if (!it) return null; L.cases++; if (prize.dup) L.frag += Math.max(0, +prize.frag || 0); else if (!L.own.includes(it.id)) L.own.push(it.id); return { id: it.id, dup: !!prize.dup, frag: Math.max(0, +prize.frag || 0) }; }
 // the strip that rolls past: random items by the same odds, the prize at a fixed place
 export function strip(prize, n = 44, at = 37, rnd = Math.random) { const out = []; for (let i = 0; i < n; i++) { if (i === at) { out.push(get(prize)); continue; } const r = rare(rnd), p = ITEMS.filter(x => x.r === r); out.push(p[rnd() * p.length | 0]); } return out; }
 export function forge(me, id) { const L = state(me), it = get(id); if (!it || L.own.includes(id) || L.frag < RAR[it.r].cost) return false; L.frag -= RAR[it.r].cost; L.own.push(id); return true; }

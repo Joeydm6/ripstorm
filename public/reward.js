@@ -11,6 +11,8 @@ export const FIN = [[2, 'Arc', '#2f8cff'], [3, 'Volt', '#f5e90a'], [4, 'Seaglass
 const LVSCRAP = 50; // past the last finish a level gives scrap
 
 let c = null, E = null, X = null, crateG = null, beam = null, coachId = 0; // crate group and its light beam, found in the hall
+let liveAward = null;
+export const setLiveAward = award => { liveAward = award || null; };
 export function init(ctx) {
   c = ctx; crateG = c.hall.scene.children.find(o => o.userData && o.userData.core); beam = c.hall.scene.children.find(o => o.material?.uniforms?.a && o.position.y === 6)?.material.uniforms.a || null;
   const me = c.me; me.crates ||= 0; pf(); P.FAM.forEach(a => { new Image().src = `img/slagring-${a}.webp`; }); // the unlock card shows these if (!me.lb) { const s = standing(me); me.lb = { p: s.p, r: s.r }; }
@@ -57,12 +59,13 @@ export function board() { const me = c.me, s = standing(me), was = me.lb || { p:
 /* ---------- end of a match ---------- */
 export function end(won, why) {
   const me = c.me, foe = c.foe, pts = c.pts, i = P.RIVALS.indexOf(foe), v = me.riv[foe.id] ??= { w: 0, l: 0 }, lv0 = c.level(), xp0 = me.xp, st0 = standing(me); pf();
-  let part = null, scrap = won ? 60 + Math.round(foe.skill * 50) : 25; const gain = won ? 100 : 40;
-  if (won) { me.w++; v.w++; me.streak++; me.best = Math.max(me.best, me.streak); const no = c.S.SLOTS.flatMap(s => P.FAM.filter(a => !c.have(s, a)).map(a => [s, a])), fav = no.filter(([s, a]) => foe.build[s] === a), pool = fav.length ? fav : no; if (pool.length && (me.w <= 6 || Math.random() < .5)) { part = pool[Math.random() * pool.length | 0]; me.owned[part[0]].push(part[1]); } }
+  const live = foe.id === 'live', award = live ? liveAward : null; liveAward = null;
+  let part = null, scrap = live ? (award?.scrap ?? 0) : (won ? 60 + Math.round(foe.skill * 50) : 25), gain = live ? (award?.xp ?? 0) : (won ? 100 : 40);
+  if (won) { me.w++; v.w++; me.streak++; me.best = Math.max(me.best, me.streak); if (award?.part && c.S.SLOTS.includes(award.part[0]) && P.FAM.includes(award.part[1]) && !c.have(award.part[0], award.part[1])) { part = award.part; me.owned[part[0]].push(part[1]); } else if (!live) { const no = c.S.SLOTS.flatMap(s => P.FAM.filter(a => !c.have(s, a)).map(a => [s, a])), fav = no.filter(([s, a]) => foe.build[s] === a), pool = fav.length ? fav : no; if (pool.length && (me.w <= 6 || Math.random() < .5)) { part = pool[Math.random() * pool.length | 0]; me.owned[part[0]].push(part[1]); } } }
   else { me.l++; v.l++; me.streak = 0; }
-  const look = won ? L.roll(me) : null; me.xp += gain; me.scrap += scrap; const lv1 = c.level(); let fin = null, bonus = 0;
+  const look = award?.look ? L.grant(me, award.look) : won && !live ? L.roll(me) : null; me.xp += gain; me.scrap += scrap; const lv1 = c.level(); let fin = null, bonus = 0;
   if (lv1 > lv0) { fin = FIN.find(f => f.lv === lv1) || null; if (fin) { fin = { ...fin, on: !me.build.fin || FIN.some(f => f.c === me.build.fin) }; if (fin.on) me.build = { ...me.build, fin: fin.c }; } else { bonus = LVSCRAP; me.scrap += bonus; } }
-  const open = k => !k || !!me.riv[P.RIVALS[k - 1].id]?.w, live = foe.id === 'live', unl = !foe.chapter && !live && won && v.w === 1 && P.RIVALS[i + 1] ? P.RIVALS[i + 1] : null;
+  const open = k => !k || !!me.riv[P.RIVALS[k - 1].id]?.w, unl = !foe.chapter && !live && won && v.w === 1 && P.RIVALS[i + 1] ? P.RIVALS[i + 1] : null;
   const next = foe.chapter ? (won ? foe.next : null) : won && !live ? unl || P.RIVALS.find((r, k) => r !== foe && open(k) && !me.riv[r.id]?.w) || null : null, st1 = standing(me); c.store();
   E = { won, part, look, scrap, gain, xp0, lv0, lv1, fin, bonus, unl, next, st0, st1, t: 0, ht: 0, phase: 'beat', crate: !!(look || part || lv1 > lv0), a0: null, xpGo: 0 };
   E.beat = (won ? 2.3 : 1.5) + (lv1 > lv0 ? .5 : 0);
@@ -82,7 +85,7 @@ export function end(won, why) {
 // The recommendation compares the fitted build with one changed part. The worker
 // receives a fixed query, so the two odds use exactly the same simulated fights.
 function coachLoss(end, cause) {
-  const id = ++coachId, F = c.F, q = { me: { ...c.me.build }, foe: c.foe.build, tune: c.tune?.[0] || {}, ftune: c.tune?.[1] || {}, skill: c.foe.skill, power: F.launch?.power || .8, straight: F.launch?.straight || .85, pts: [0, 0], bowl: c.bowl, cause, n: 16 };
+  const id = ++coachId, F = c.F, q = { me: { ...c.me.build }, foe: c.foe.build, tune: c.tune?.[0] || {}, ftune: c.tune?.[1] || {}, skill: c.foe.skill, power: F.launch?.power || .8, straight: F.launch?.straight || .85, pts: [0, 0], bowl: c.bowl, cause, parts: c.me.maintenance?.parts, n: 16 };
   try {
     const worker = new Worker('bench.js', { type: 'module' });
     worker.onmessage = e => { worker.terminate(); if (id !== coachId || E !== end || c.mode !== 'end') return; showCoach(e.data.r); };

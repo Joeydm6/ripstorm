@@ -5,6 +5,7 @@ import { createFight, step, DT, NEUTRAL, POINTS } from '../../public/sim.js';
 import { standings } from './season.js';
 import { neon } from '@neondatabase/serverless';
 import { DurableObject } from 'cloudflare:workers';
+import { grant } from './awards.js';
 export { Challenge } from './challenge.js';
 
 const enc = new TextEncoder(), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -38,14 +39,21 @@ function neonStore(env) { const sql = neon(env.DATABASE_URL); return {
       count(*) filter (where mine.won = 0)::int as losses, latest.mine_score, latest.rival_score, latest.created as played
     from mine join players p on p.id = mine.rival join latest on latest.rival = mine.rival
     group by p.id, p.name, latest.mine_score, latest.rival_score, latest.created order by latest.created desc`,
-  match: async m => { await sql`insert into matches (room, a, b, winner, rounds, score_a, score_b, match_key) values (${m.room}, ${m.a}, ${m.b}, ${m.winner}, ${JSON.stringify(m.rounds)}::jsonb, ${m.scoreA}, ${m.scoreB}, ${m.room}) on conflict (match_key) do nothing`; } }; }
+  match: async m => { await sql`insert into reward_state (player) values (${m.a}), (${m.b}) on conflict (player) do nothing`;
+    for (let attempt = 0; attempt < 3; attempt++) { const old = (await sql`select awards from matches where match_key = ${m.room}`)[0]; if (old) return old.awards;
+      const rows = await sql`select player, data, version from reward_state where player in (${m.a}, ${m.b})`, by = Object.fromEntries(rows.map(r => [r.player, r.data || {}])), version = Object.fromEntries(rows.map(r => [r.player, r.version])), awards = {};
+      awards[m.a] = grant(by[m.a] ||= {}, { key: m.room + ':a', won: m.winner === m.a, foe: m.buildB }); awards[m.b] = grant(by[m.b] ||= {}, { key: m.room + ':b', won: m.winner === m.b, foe: m.buildA });
+      const committed = await sql`with locked as (select player, version from reward_state where player in (${m.a}, ${m.b}) order by player for update), ready as (select count(*) = 2 and bool_and((player = ${m.a} and version = ${version[m.a]}) or (player = ${m.b} and version = ${version[m.b]})) as ok from locked), made as (insert into matches (room, a, b, winner, rounds, score_a, score_b, match_key, awards) select ${m.room}, ${m.a}, ${m.b}, ${m.winner}, ${JSON.stringify(m.rounds)}::jsonb, ${m.scoreA}, ${m.scoreB}, ${m.room}, ${JSON.stringify(awards)}::jsonb from ready where ok on conflict (match_key) do nothing returning awards), written as (update reward_state r set data = case when r.player = ${m.a} then ${JSON.stringify(by[m.a])}::jsonb else ${JSON.stringify(by[m.b])}::jsonb end, version = r.version + 1, updated = now() from made where r.player in (${m.a}, ${m.b}) returning r.player) select (select awards from made) as awards, (select count(*)::int from written) as written`;
+      if (committed[0]?.awards && committed[0].written === 2) return committed[0].awards;
+    }
+    throw Error('Could not issue match award.'); } }; }
 export class Store extends DurableObject { // local only: the same calls on Durable Object storage
   async player(name) { return (await this.ctx.storage.get('p:' + name.toLowerCase())) || null; }
   async signup(code, name, pass, salt) { const inv = await this.ctx.storage.get('inv:' + code); if (inv === undefined || inv) return null; if (await this.player(name)) return null; const p = { id: crypto.randomUUID(), name, pass, salt }; await this.ctx.storage.put({ ['p:' + name.toLowerCase()]: p, ['inv:' + code]: p.id }); return { id: p.id, name }; }
   async getSave(id) { return (await this.ctx.storage.get('s:' + id)) || null; }
   async putSave(id, data) { await this.ctx.storage.put('s:' + id, { data, updated: new Date().toISOString() }); }
   async resetPass(name, pass, salt) { const p = await this.player(name); if (!p) return null; Object.assign(p, { pass, salt }); await this.ctx.storage.put('p:' + p.name.toLowerCase(), p); return { id: p.id, name: p.name }; }
-  async match(m) { const k = 'm:' + m.room; if (await this.ctx.storage.get(k)) return; await this.ctx.storage.put(k, { ...m, created: new Date().toISOString() }); }
+  async match(m) { const k = 'm:' + m.room, old = await this.ctx.storage.get(k); if (old) return old.awards; const a = (await this.ctx.storage.get('award:' + m.a)) || {}, b = (await this.ctx.storage.get('award:' + m.b)) || {}, awards = { [m.a]: grant(a, { key: m.room + ':a', won: m.winner === m.a, foe: m.buildB }), [m.b]: grant(b, { key: m.room + ':b', won: m.winner === m.b, foe: m.buildA }) }; await this.ctx.storage.put({ ['award:' + m.a]: a, ['award:' + m.b]: b, [k]: { ...m, awards, created: new Date().toISOString() } }); return awards; }
   async seasons() {
     const people = new Map([...(await this.ctx.storage.list({ prefix: 'p:' })).values()].map(p => [p.id, p.name]));
     const games = [...(await this.ctx.storage.list({ prefix: 'm:' })).values()];
@@ -125,8 +133,8 @@ export class Room extends DurableObject {
   sockets(i) { return this.ctx.getWebSockets(String(i)); }
   send(i, m) { const t = JSON.stringify(m); for (const w of this.sockets(i)) try { w.send(t); } catch { } }
   all(m) { this.send(0, m); this.send(1, m); }
-  async done() { const s = this.s; if (s.recorded) return; s.recorded = true; await this.save(); const winner = s.seats[s.pts[0] >= 3 ? 0 : 1].id; try { await store(this.env).match({ room: this.ctx.id.toString().slice(0, 16) + ':' + (s.match || 1), a: s.seats[0].id, b: s.seats[1].id, winner, rounds: s.rounds, scoreA: s.pts[0], scoreB: s.pts[1] }); } catch { } if (s.cup) try { await this.env.TOURN.get(this.env.TOURN.idFromName(s.cup)).fetch(new Request('https://tournament/result', { method: 'POST', headers: { 'X-Room': this.ctx.id.toString(), 'Content-Type': 'application/json' }, body: JSON.stringify({ winner }) })); } catch { } }
-  view(i) { const s = this.s; return { t: 'room', you: i, seats: s.seats.map(p => p && { name: p.name, top: p.top, build: p.build, title: p.title, on: this.sockets(s.seats.indexOf(p)).length > 0 }), pts: s.pts, round: s.round, ripped: s.rips.map(Boolean), over: s.over, arena: s.arena }; }
+  async done() { const s = this.s; if (s.recorded) return s.awards; const winner = s.seats[s.pts[0] >= 3 ? 0 : 1].id; try { s.awards = await store(this.env).match({ room: this.ctx.id.toString().slice(0, 16) + ':' + (s.match || 1), a: s.seats[0].id, b: s.seats[1].id, winner, rounds: s.rounds, scoreA: s.pts[0], scoreB: s.pts[1], buildA: s.seats[0].build, buildB: s.seats[1].build }); s.recorded = true; await this.save(); } catch (e) { console.error('Live award retry', e); s.awardRetry = true; await this.save(); await this.ctx.storage.setAlarm(Date.now() + 1000); return null; } if (s.cup) try { await this.env.TOURN.get(this.env.TOURN.idFromName(s.cup)).fetch(new Request('https://tournament/result', { method: 'POST', headers: { 'X-Room': this.ctx.id.toString(), 'Content-Type': 'application/json' }, body: JSON.stringify({ winner }) })); } catch { } return s.awards; }
+  view(i) { const s = this.s; return { t: 'room', you: i, seats: s.seats.map(p => p && { name: p.name, top: p.top, build: p.build, title: p.title, on: this.sockets(s.seats.indexOf(p)).length > 0 }), pts: s.pts, round: s.round, ripped: s.rips.map(Boolean), over: s.over, award: s.awards?.[s.seats[i]?.id] || null, arena: s.arena }; }
   async fetch(req) { const p = JSON.parse(req.headers.get('X-Player')), s = this.s, cup = req.headers.get('X-Tournament'); if (s.cup && cup !== s.cup) return new Response('Tournament match only', { status: 403 }); if (cup && !s.cup) { s.cup = cup; s.arena = 'platform'; await this.save(); } let i = s.seats.findIndex(x => x?.id === p.id);
     if (i < 0) { i = s.seats.findIndex(x => !x); if (i < 0) return new Response('Room is full', { status: 409 }); s.seats[i] = { id: p.id, name: p.name }; await this.save(); }
     const [a, b] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(b, [String(i)]); const back = !!s.gone[i]; s.gone[i] = 0; await this.save(); if (back) this.send(1 - i, { t: 'back', i });
@@ -137,7 +145,7 @@ export class Room extends DurableObject {
       Object.assign(s.seats[i], { build: m.build, top: str(m.top, 16) || 'Top', title: str(m.title, 24) || '', look: { fin: str(lk.fin, 40), aura: str(lk.aura, 32), trail: str(lk.trail, 32) } }); await this.save(); this.all({ t: 'seats', arena: s.arena, seats: s.seats.map(x => x && { name: x.name, top: x.top, build: x.build, title: x.title, look: x.look }) }); ws.send(JSON.stringify(this.view(i))); return; }
     if (m.t === 'ping') return ws.send('{"t":"pong"}');
     if (m.t === 'rip') { if (s.over || m.round !== s.round || s.rips[i] || !s.seats[0]?.build || !s.seats[1]?.build) return; s.rips[i] = { launch: okLaunch(m.launch), tune: okTune(m.tune) }; await this.save(); this.send(1 - i, { t: 'ripped', i }); if (s.rips[0] && s.rips[1]) await this.fight(); return; }
-    if (m.t === 'again') { if (s.cup || !s.over) return; s.again[i] = true; await this.save(); this.send(1 - i, { t: 'again', i }); if (s.again[0] && s.again[1]) { Object.assign(s, { pts: [0, 0], round: 1, match: (s.match || 1) + 1, rips: [null, null], rounds: [], again: [false, false], over: false, recorded: false }); await this.save(); this.all({ t: 'rematch' }); } } }
+    if (m.t === 'again') { if (s.cup || !s.over) return; s.again[i] = true; await this.save(); this.send(1 - i, { t: 'again', i }); if (s.again[0] && s.again[1]) { Object.assign(s, { pts: [0, 0], round: 1, match: (s.match || 1) + 1, rips: [null, null], rounds: [], again: [false, false], over: false, recorded: false, awards: null, awardRetry: false }); await this.save(); this.all({ t: 'rematch' }); } } }
   async latest() {
     const s = this.s;
     if (!s.cup || !s.rounds.length) return { status: 409, error: 'Waiting for both launches.' };
@@ -151,12 +159,11 @@ export class Room extends DurableObject {
   async fight() { const s = this.s, seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0, entries = [0, 1].map(k => ({ type: s.seats[k].build, tune: s.rips[k].tune, launch: s.rips[k].launch }));
     const r = runRound(entries, seed, s.arena), w = r.winner, p = POINTS[r.cause] || 1; if (w === 0 || w === 1) s.pts[w] = Math.min(3, s.pts[w] + p);
     s.rounds.push({ seed, entries, winner: w, cause: r.cause }); const round = s.round; s.round++; s.rips = [null, null]; s.over = s.pts[0] >= 3 || s.pts[1] >= 3;
-    await this.save(); this.all({ t: 'fight', round, entries, pts: s.pts, over: s.over, arena: s.arena, ...r });
-    if (s.over) await this.done(); }
+    const awards = s.over ? await this.done() : null; await this.save(); const out = { t: 'fight', round, entries, pts: s.pts, over: s.over, arena: s.arena, ...r }; if (!s.over) this.all(out); else for (const i of [0, 1]) this.send(i, { ...out, award: awards?.[s.seats[i].id] || null }); }
   // a player who drops out has 30 seconds to come back, then loses the round they are in
   async webSocketClose(ws) { const i = +this.ctx.getTags(ws)[0]; if (this.sockets(i).some(w => w !== ws && w.readyState === 1)) return; this.s.gone[i] = Date.now(); await this.save(); this.send(1 - i, { t: 'left', i, wait: 30 }); await this.ctx.storage.setAlarm(Date.now() + 30000); }
   async webSocketError(ws) { return this.webSocketClose(ws); }
-  async alarm() { const s = this.s; for (const i of [0, 1]) if (s.seats[1-i] && s.gone[i] && Date.now() - s.gone[i] >= 29000 && !s.over && this.sockets(i).length === 0) { const w = 1 - i; s.pts[w] = Math.min(3, s.pts[w] + 1); s.rounds.push({ forfeit: i }); s.round++; s.rips = [null, null]; s.over = s.pts[w] >= 3; s.gone[i] = Date.now(); await this.save(); this.send(w, { t: 'forfeit', i, pts: s.pts, round: s.round, over: s.over }); if (s.over) await this.done(); else await this.ctx.storage.setAlarm(Date.now() + 30000); } }
+  async alarm() { const s = this.s; if (s.over && !s.recorded && s.awardRetry) { const awards = await this.done(); if (awards) for (const i of [0, 1]) this.send(i, { t: 'award', award: awards[s.seats[i].id] || null }); return; } for (const i of [0, 1]) if (s.seats[1-i] && s.gone[i] && Date.now() - s.gone[i] >= 29000 && !s.over && this.sockets(i).length === 0) { const w = 1 - i; s.pts[w] = Math.min(3, s.pts[w] + 1); s.rounds.push({ forfeit: i }); s.round++; s.rips = [null, null]; s.over = s.pts[w] >= 3; s.gone[i] = Date.now(); const awards = s.over ? await this.done() : null; await this.save(); this.send(w, { t: 'forfeit', i, pts: s.pts, round: s.round, over: s.over, award: awards?.[s.seats[w].id] || null }); if (!s.over) await this.ctx.storage.setAlarm(Date.now() + 30000); } }
 }
 
 /* ---------- eight friends, one clean bracket ---------- */

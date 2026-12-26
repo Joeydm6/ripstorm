@@ -3,6 +3,7 @@
 import * as Async from './challenge.js';
 import * as N from './net.js';
 import * as L from './looks.js';
+import * as Rewards from './reward.js';
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const FIN = /^#[0-9a-f]{6}(\|#[0-9a-f]{6}(\|[0-9.]{1,4})?)?$/i;
 let c = null, R = null, T = null, signup = true, busy = false, err = '', wantRoom = null; // R: the room you are in
@@ -140,21 +141,22 @@ function join(id, host, cup = '') { leave(); err = ''; R = { id, cup, seat: -1, 
   const look = () => { const b = c.me.build; return { fin: b.fin, aura: b.aura, trail: b.trail }; };
   R.sock = N.room(id, () => ({ build: slots(c.me.build), top: c.me.top, title: L.get(L.state(c.me).on.title)?.n || '', look: look(), arena: cup ? 'platform' : (c.me.arena || 'platform') }), msg, cup); }
 const slots = b => Object.fromEntries(['kern', 'slagring', 'frame', 'schijf', 'hoogtestuk', 'punt'].map(s => [s, b[s]]));
-export function leave() { if (!R) return; R.sock?.close(); R = null; wait(null); }
+export function leave() { Rewards.setLiveAward(null); if (!R) return; R.sock?.close(); R = null; wait(null); }
 function foeOf(p) { const lk = p.look || {}, b = { ...p.build }; if (typeof lk.fin === 'string' && FIN.test(lk.fin)) b.fin = lk.fin; if (L.get(lk.aura)?.k === 'aura') b.aura = lk.aura; if (L.get(lk.trail)?.k === 'trail') b.trail = lk.trail;
   return { id: 'live', name: p.name, top: p.top || 'Top', build: b, skill: .6, line: 'Your friend, live.', title: p.title || '' }; }
 function msg(m) { if (!R) return; const other = () => R.seats[1 - R.seat];
   if (m.t === 'open') { err = ''; if (R.playing) toast('Connected'); }
-  else if (m.t === 'room') { R.seat = m.you; R.seats = m.seats.map((p, i) => p && { ...R.seats[i], ...p }); R.arena = m.arena || 'platform'; R.resume = m;
-    if (R.playing && m.round !== c.round) { R.mine = null; wait(null); c.forfeit(R.seat ? [m.pts[1], m.pts[0]] : m.pts, m.round, m.over, true); } maybeStart(); if (!R.playing) draw(); }
+  else if (m.t === 'room') { const ended = m.over && c.mode === 'end'; if (m.award && !ended) Rewards.setLiveAward(m.award); R.seat = m.you; R.seats = m.seats.map((p, i) => p && { ...R.seats[i], ...p }); R.arena = m.arena || 'platform'; R.resume = m;
+    if (R.playing && m.round !== c.round && !ended) { R.mine = null; wait(null); c.forfeit(R.seat ? [m.pts[1], m.pts[0]] : m.pts, m.round, m.over, true); } maybeStart(); if (!R.playing) draw(); }
   else if (m.t === 'seats') { R.seats = m.seats; R.arena = m.arena || R.arena || 'platform'; maybeStart(); if (!R.playing) draw(); }
   else if (m.t === 'ripped') { if (m.i !== R.seat) { R.theirs = true; if (R.mine) wait(`Waiting for ${other().name}`); else toast(`${other().name} has ripped`); } }
-  else if (m.t === 'fight') { const l = R.mine; R.mine = null; R.theirs = false; wait(null); if (!l) return; m.seat = R.seat; c.netFight(m, l); }
+  else if (m.t === 'fight') { if (m.over && m.award) Rewards.setLiveAward(m.award); const l = R.mine; R.mine = null; R.theirs = false; wait(null); if (!l) return; m.seat = R.seat; c.netFight(m, l); }
   else if (m.t === 'left') { if (m.i !== R.seat) toast(`${other()?.name || 'Your friend'} lost connection. 30 seconds to come back.`, 4000); }
   else if (m.t === 'back') { if (m.i !== R.seat) toast(`${other()?.name} is back`); }
-  else if (m.t === 'forfeit') { R.mine = null; wait(null); const p = R.seat ? [m.pts[1], m.pts[0]] : m.pts; toast(`${other()?.name} did not come back. Round to you.`, 3500); c.forfeit(p, m.round, m.over); }
+  else if (m.t === 'forfeit') { if (m.over && m.award) Rewards.setLiveAward(m.award); R.mine = null; wait(null); const p = R.seat ? [m.pts[1], m.pts[0]] : m.pts; toast(`${other()?.name} did not come back. Round to you.`, 3500); c.forfeit(p, m.round, m.over); }
+  else if (m.t === 'award' && m.award) Rewards.setLiveAward(m.award);
   else if (m.t === 'again') { if (m.i !== R.seat) toast(`${other()?.name} wants a rematch`, 3000); }
-  else if (m.t === 'rematch') { R.again = false; wait(null); c.startLive(R.foe); }
+  else if (m.t === 'rematch') { Rewards.setLiveAward(null); R.again = false; wait(null); c.startLive(R.foe); }
   else if (m.t === 'retry') { if (R.playing) toast('Reconnecting', 1500); else { R.state = 'Reconnecting'; draw(); } }
   else if (m.t === 'lost') { err = m.never ? 'That room is full or does not exist.' : 'Connection lost.'; const was = R.playing; leave(); if (was) { toast(err, 4000); c.home(); } else draw(); }
   else if (m.t === 'error') err = m.error; }

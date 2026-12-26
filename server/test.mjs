@@ -31,8 +31,8 @@ while (true) { const n = a.got.filter(m => m.t === 'fight').length;
   await wait(() => a.got.filter(m => m.t === 'fight').length > n && b.got.filter(m => m.t === 'fight').length > n);
   const fa = a.got.filter(m => m.t === 'fight').at(-1), fb = b.got.filter(m => m.t === 'fight').at(-1);
   ok(fa.arena === 'deck', 'host arena used for both players');
-  ok(JSON.stringify(fa) === JSON.stringify(fb), `round ${round}: both phones got the same fight (${fa.cause}, ${fa.track.length} frames, ${Math.round(JSON.stringify(fa).length / 1024)} KB), score ${fa.pts.join('-')}`);
-  round++; if (fa.over) break; if (round > 12) ok(false, 'match never ended'); }
+  const { award: aa, ...sameA } = fa, { award: ab, ...sameB } = fb; ok(JSON.stringify(sameA) === JSON.stringify(sameB), `round ${round}: both phones got the same fight (${fa.cause}, ${fa.track.length} frames, ${Math.round(JSON.stringify(fa).length / 1024)} KB), score ${fa.pts.join('-')}`);
+  round++; if (fa.over) { const award = [aa, ab]; ok(award.length === 2 && award.some(x => x.xp === 100 && x.scrap === 90 && x.look?.id && x.part) && award.some(x => x.xp === 40 && x.scrap === 25 && !x.look && !x.part), 'server issued one win and loss award'); break; } if (round > 12) ok(false, 'match never ended'); }
 console.log('match took', Date.now() - t0, 'ms');
 await new Promise(resolve => setTimeout(resolve, 120));
 const ar = await (await fetch(API + '/rivals', { headers: { Authorization: 'Bearer ' + A.token } })).json(); ok(ar.rivals?.[0]?.name === B.name && ar.rivals[0].wins + ar.rivals[0].losses === 1 && ar.rivals[0].mine_score >= 0, 'one durable head-to-head record');
