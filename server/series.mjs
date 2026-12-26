@@ -33,7 +33,18 @@ export async function playSeries(api, tokens, req) {
         sockets.forEach((s,i)=>s.send(JSON.stringify({ t:'rip',round,launch:{power:.65+(n%7)/20,straight:.83,tilt:i*.23,pos:0},tune:{} })));
         await waitFor(()=>got.every(q=>q.some(m=>m.t==='fight')));
         const [a,b] = got.map(q=>q.find(m=>m.t==='fight'));
-        assert.deepEqual(a,b);
+        const { award: mine, ...first } = a, { award: theirs, ...second } = b;
+        assert.deepEqual(first,second);
+        if (a.over) {
+          const winner = a.pts[0] >= 3 ? 0 : 1;
+          for (const [seat, prize] of [mine, theirs].entries()) {
+            assert.equal(prize.xp, seat === winner ? 100 : 40);
+            assert.equal(prize.scrap, seat === winner ? 90 : 25);
+            assert.equal(!!prize.look, seat === winner);
+          }
+        } else {
+          assert.ok(!mine && !theirs);
+        }
         rounds++;
         if (a.over) break;
         assert(round<8);
