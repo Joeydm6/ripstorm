@@ -2,6 +2,10 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Cobalt portrait revision, 26 December
+
+Clearer references showed short curls, a closer beard and rectangular glasses. Replaced the portrait in place and refreshed the offline cache. Verified the existing gift, a round, reload and exported card in Chromium. The glasses and hair fit the crop.
+
 ## Seventh personal portrait, 26 December
 
 Added the orange portrait and verified seven distinct gift mappings. In Chromium, the long top name wrapped and pushed the landscape selection button below the screen. Scaled long gift titles to the available width and refreshed the offline cache. Verified the full button and single-line title in both orientations, switched tops and selected the original. Checked a round, reload and exported card. The private data check passed.
