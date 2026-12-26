@@ -12,6 +12,14 @@ export const TYPES = {
 };
 export const G = {"seek": 1.689, "rimHit": 0.881, "kick": 1.382, "spinDmg": 1.021, "burst": 0.812, "decay": 1.534, "lunge": 0.458, "drive": 0.496, "bounce": 0.787};
 export const NEUTRAL = { weight: 0, clamp: 0, tip: 0 }; // each -1, 0 or 1
+// Applied only when an entry carries maintenance data. Ordinary, live and friend
+// entries omit it, so their numbers and seeded outcomes stay exactly the same.
+export const MATERIALS = {
+  steel: { n: 'Steel', c: '#b9c8c8' },
+  brass: { n: 'Brass', c: '#e5b55d', atk: 1.04, grip: 1.02, clamp: .99 },
+  titanium: { n: 'Titanium', c: '#9eb6c5', mass: .97, loss: .97, def: 1.01 },
+  polymer: { n: 'Polymer', c: '#6ff0e2', mass: .98, grip: 1.05, clamp: 1.04, atk: .99 }
+};
 export function mulberry(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const cl = (x, a, b) => x < a ? a : x > b ? b : x;
 // every part carries a share of its family's character, so a full set equals the family
@@ -23,15 +31,24 @@ export const SET = { aanval: .015, verdediging: .03, uithouding: -.04, balans: .
 export const COST = {"kern":{"aanval":-0.134,"verdediging":0.047,"uithouding":0.067,"balans":0.02},"slagring":{"aanval":-0.105,"verdediging":-0.06,"uithouding":0.22,"balans":-0.055},"frame":{"aanval":-0.058,"verdediging":0.047,"uithouding":0.025,"balans":-0.014},"schijf":{"aanval":-0.064,"verdediging":-0.05,"uithouding":0.125,"balans":-0.012},"hoogtestuk":{"aanval":-0.06,"verdediging":-0.011,"uithouding":-0.033,"balans":0.104},"punt":{"aanval":-0.075,"verdediging":-0.064,"uithouding":0.076,"balans":0.063}};
 export const fullSet = t => Object.fromEntries(SLOTS.map(s => [s, t]));
 export function baseStats(build, raw) { const b = typeof build === 'string' ? fullSet(build) : build, o = { core: TYPES[b.kern].core }; for (const k in SHARE) { o[k] = 0; for (const s in SHARE[k]) o[k] += SHARE[k][s] * TYPES[b[s]][k]; } let c = 0; for (const s of SLOTS) c += COST[s]?.[b[s]] || 0; if (SLOTS.every(s => b[s] === b.kern)) c += SET[b.kern]; if (!raw) o.loss *= Math.exp(c); return o; }
-export function makeStats(type, tune = NEUTRAL) {
+export function makeStats(type, tune = NEUTRAL, maintenance = null) {
   const t = baseStats(type), w = tune.weight, c = tune.clamp, p = tune.tip;
-  return { ...t, loss: t.loss * (1 - .05 * w) * (1 + .05 * p), atk: t.atk * (1 - .05 * w), def: t.def * (1 - .05 * c), clamp: t.clamp * (1 + .16 * c), grip: t.grip * (1 + .28 * p) };
+  const s = { ...t, loss: t.loss * (1 - .05 * w) * (1 + .05 * p), atk: t.atk * (1 - .05 * w), def: t.def * (1 - .05 * c), clamp: t.clamp * (1 + .16 * c), grip: t.grip * (1 + .28 * p) };
+  if (!maintenance) return s;
+  for (const stat in SHARE) {
+    let condition = 0, material = 0, hasMaterial = false;
+    for (const slot in SHARE[stat]) { const share = SHARE[stat][slot], wear = maintenance.condition?.[slot] ?? 1, mat = MATERIALS[maintenance.material?.[slot]] || MATERIALS.steel; condition += share * wear; material += share * (mat[stat] ?? 1); hasMaterial ||= mat !== MATERIALS.steel; }
+    const strength = condition >= .7 ? 1 : 1 - .15 * (.7 - condition) / .7;
+    s[stat] *= stat === 'loss' ? 1 / strength : strength;
+    if (hasMaterial) s[stat] *= material;
+  }
+  return s;
 }
 // launch: { power 0..1, straight 0..1, tilt 0..1, pos -1..1 }, side +1 (near) or -1 (far)
 export function createFight(entries, seed, bowl = 'platform') {
   const R = mulberry(seed), B = BOWLS[bowl], n = entries.length;
   const tops = entries.map((e, i) => {
-    const s = makeStats(e.type, e.tune), b = typeof e.type === 'string' ? fullSet(e.type) : e.type, L = b === 0 ? e.launch : e.launch, keel = b.hoogtestuk === 'balans', base = Math.PI / 2 + (n === 2 ? i * Math.PI : i * 2 * Math.PI / n), a = base - L.pos * .7 * (i === 0 ? 1 : -1), r = 3.5;
+    const s = makeStats(e.type, e.tune, e.maintenance), b = typeof e.type === 'string' ? fullSet(e.type) : e.type, L = b === 0 ? e.launch : e.launch, keel = b.hoogtestuk === 'balans', base = Math.PI / 2 + (n === 2 ? i * Math.PI : i * 2 * Math.PI / n), a = base - L.pos * .7 * (i === 0 ? 1 : -1), r = 3.5;
     const x = r * Math.cos(a), z = r * Math.sin(a), v = 2.2 + 3.0 * L.power + 1.5 * L.tilt, d = i % 2 ? 1 : 1;
     // launch direction: mostly along the bowl, tilt turns it toward the middle
     const inn = .25 + .75 * L.tilt, tan = 1 - .55 * L.tilt, q = Math.hypot(inn, tan);
