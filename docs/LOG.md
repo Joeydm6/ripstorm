@@ -2,6 +2,12 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Personal builder, 26 December
+
+The generic editor could not capture a friend's likeness. One gift now selects an illustrated portrait by its existing public card ID, including on reload. The editor keeps the custom option. The first export clipped the tip behind the title, so the camera image now sits higher on the card.
+
+Checked the gift, selection, home, editor and downloaded 1080px PNG in both orientations in Chromium. Inspected the workshop, launch and fight and reached the next round. The private data check passed. Native phone sharing and group feedback remain open.
+
 ## Local group build, 26 December
 
 ### Hit reactions and finish calls, 26 December

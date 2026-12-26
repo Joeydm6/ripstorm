@@ -1,4 +1,5 @@
 // Cosmetic player portrait. It is DOM/SVG only, so it never changes a top or a fight.
+import { portraitSrc, shareCard } from './portraits.js';
 const $ = s => document.querySelector(s);
 const SKIN = ['#7b4d38', '#b87854', '#d69a72', '#f0c4a0'];
 const HAIR = ['Crew cut', 'Wave', 'Braids', 'Close crop'];
@@ -9,6 +10,9 @@ let c, mini, editor;
 
 const value = () => ({ skin: 2, hair: 0, hairColor: 0, jacket: 0, gloves: 0, ...(c.me.builder || {}) });
 const save = next => { c.me.builder = { ...value(), ...next }; c.store(); draw(); };
+const personal = () => portraitSrc(c?.me?.gift);
+const personalOn = () => !!personal() && c.me.builderPortrait !== 'custom';
+const choosePortrait = kind => { c.me.builderPortrait = kind; c.store(); draw(); };
 const hairPath = hair => [
   '<path d="M34 47c2-20 15-31 34-31 21 0 34 12 35 33l-13 3-5-13-10 5-12-5-10 8-7 12z"/>',
   '<path d="M30 50c2-22 17-34 38-34 19 0 33 12 36 31-10-4-15-12-18-20-8 9-20 13-38 13l-9 13z"/><path d="M36 37c7-17 19-24 34-21" fill="none" stroke="currentColor" stroke-width="6"/>',
@@ -28,16 +32,47 @@ function portrait({ id = '', compact = false } = {}) {
   </svg>`;
 }
 
+function personalPortrait(compact = false) {
+  const src = personal();
+  return src ? `<img class="builderPortrait builderPersonal${compact ? ' compact' : ''}" src="${src}" alt="Your builder">` : '';
+}
+
+const shownPortrait = compact => personalOn() ? personalPortrait(compact) : portrait({ compact });
+
 function draw() {
   const b = value();
-  mini.innerHTML = portrait({ compact: true });
-  const canvas = $('#builderCanvas'); if (canvas) canvas.innerHTML = portrait();
+  if (mini) mini.innerHTML = shownPortrait(true);
+  const canvas = $('#builderCanvas'); if (canvas) canvas.innerHTML = shownPortrait(false);
   for (const button of editor?.querySelectorAll('[data-k]') || []) button.setAttribute('aria-pressed', String(+button.dataset.v === b[button.dataset.k]));
+  for (const button of editor?.querySelectorAll('[data-portrait]') || []) button.setAttribute('aria-pressed', String((button.dataset.portrait === 'personal') === personalOn()));
 }
 
 function open() { editor.classList.add('on'); draw(); }
 function close() { editor.classList.remove('on'); }
 function controls(key, values, names = values) { return `<div class="builderRow"><b>${key === 'hairColor' ? 'Hair colour' : key[0].toUpperCase() + key.slice(1)}</b><div>${values.map((color, i) => `<button data-k="${key}" data-v="${i}" ${color.startsWith('#') ? `style="--sw:${color}" class="swatch"` : ''} aria-label="${names[i] || color}">${color.startsWith('#') ? '<i></i>' : names[i]}</button>`).join('')}</div></div>`; }
+
+function editorContent() {
+  const personalChoices = personal() ? `<div class="builderRow portraitChoice"><b>Portrait</b><div><button data-portrait="personal">Personal</button><button data-portrait="custom">Custom</button></div></div><button class="alt portraitShare">Share with top</button>` : '';
+  const customChoices = `<div id="customPortraitOptions">${controls('skin', SKIN, ['Deep', 'Warm', 'Golden', 'Light'])}${controls('hair', HAIR, HAIR)}${controls('hairColor', HAIR_COLOR, ['Black', 'Brown', 'Copper', 'Silver'])}${controls('jacket', JACKET, ['Volt', 'Buoy', 'Teal', 'Frost'])}${controls('gloves', GLOVES, ['Ink', 'Volt', 'Buoy', 'Teal'])}</div>`;
+  return `<div class="builderPanel"><div class="tl"><button class="builderClose" aria-label="Close">‹</button><h2>Your builder</h2></div><div id="builderCanvas"></div>${personalChoices}${customChoices}<button class="go builderClose">Ready</button></div>`;
+}
+
+function renderEditor() {
+  editor.innerHTML = editorContent();
+  editor.querySelectorAll('.builderClose').forEach(button => button.onclick = close);
+  draw();
+}
+
+async function sharePortrait() {
+  const button = $('.portraitShare');
+  button.disabled = true;
+  try {
+    await shareCard($('#builderCanvas img'), c.me.top || 'My top', c.renderTop);
+    button.textContent = 'Share with top';
+  } catch {
+    button.textContent = 'Try sharing again';
+  } finally { button.disabled = false; }
+}
 
 export function init(ctx) {
   c = ctx;
@@ -46,13 +81,13 @@ export function init(ctx) {
   const setting = document.createElement('button'); setting.id = 'builderOpen'; setting.className = 'alt'; setting.innerHTML = '<span>Builder</span><small>Face, hair and jacket</small>';
   $('#settings .p').insertBefore(setting, $('#rs'));
   editor = document.createElement('div'); editor.id = 'builderEditor'; editor.className = 'scr';
-  editor.innerHTML = `<div class="builderPanel"><div class="tl"><button class="builderClose" aria-label="Close">‹</button><h2>Your builder</h2></div><div id="builderCanvas"></div>${controls('skin', SKIN, ['Deep', 'Warm', 'Golden', 'Light'])}${controls('hair', HAIR, HAIR)}${controls('hairColor', HAIR_COLOR, ['Black', 'Brown', 'Copper', 'Silver'])}${controls('jacket', JACKET, ['Volt', 'Buoy', 'Teal', 'Frost'])}${controls('gloves', GLOVES, ['Ink', 'Volt', 'Buoy', 'Teal'])}<button class="go builderClose">Ready</button></div>`;
+  renderEditor();
   document.body.append(editor);
   mini = document.createElement('div'); mini.id = 'builderMini'; mini.setAttribute('aria-hidden', 'true'); document.body.append(mini);
-  setting.onclick = () => open(); editor.querySelectorAll('.builderClose').forEach(button => button.onclick = close);
-  editor.addEventListener('click', e => { const button = e.target.closest('[data-k]'); if (button) save({ [button.dataset.k]: +button.dataset.v }); });
-  const show = () => { const mode = ['shop', 'aim', 'end'].find(id => $('#' + id)?.classList.contains('on')); if (mode && mode !== mini.dataset.mode) draw(); mini.dataset.mode = mode || ''; };
+  setting.onclick = () => { renderEditor(); open(); };
+  editor.addEventListener('click', e => { const button = e.target.closest('[data-k]'); if (button) save({ [button.dataset.k]: +button.dataset.v }); const kind = e.target.closest('[data-portrait]'); if (kind) choosePortrait(kind.dataset.portrait); if (e.target.closest('.portraitShare')) sharePortrait(); });
+  const show = () => { const mode = ['shop', 'aim', 'end', 'home'].find(id => $('#' + id)?.classList.contains('on')); if (mode && mode !== mini.dataset.mode) draw(); mini.dataset.mode = mode || ''; };
   const watch = new MutationObserver(show);
-  ['shop', 'aim', 'end'].forEach(id => watch.observe($('#' + id), { attributes: true, attributeFilter: ['class'] }));
+  ['shop', 'aim', 'end', 'home'].forEach(id => $('#'+id) && watch.observe($('#' + id), { attributes: true, attributeFilter: ['class'] }));
   draw(); show();
 }

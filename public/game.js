@@ -9,6 +9,7 @@ import * as L from './looks.js';
 import * as LK from './locker.js';
 import * as Highlights from './highlights.js';
 import * as Builder from './builder.js';
+import { showGiftPortrait } from './portraits.js';
 import * as Story from './story.js';
 import * as Maintenance from './maintenance.js';
 import * as Garage from './garage.js';
@@ -152,7 +153,7 @@ function strikeHall() { sparks.userData.emit(0, -.4, 0, 60); hall.spark.intensit
 /* ---------- the gift: a private link opens a personal card and a crate with three tops ---------- */
 let gift = null, gT = 0, gHit = 0, gTap = 0, gOpen = -1; const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 async function findGift() { const m = /^#gift-([a-z0-9]{8,24})$/.exec(location.hash); if (!m || !crypto.subtle) return null; try { const raw = new TextEncoder().encode(m[1]), id = [...new Uint8Array(await crypto.subtle.digest('SHA-256', raw))].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16), g = (await (await fetch('gifts.json')).json()).find(x => x.id === id); if (g) try { localStorage.setItem('ripstorm-code', m[1]); } catch { } if (!g || me.gift === id) return null; const base = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveKey']), key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(g.salt), iterations: 150000 }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); return { ...JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(g.iv) }, key, b64(g.ct)))), id }; } catch { return null; } }
-function giftCard() { mode = 'gift'; setHall(true); show3?.drop(); show3 = null; gTap = 0; gOpen = -1; $('#gn').textContent = gift.name; $('#gline').textContent = gift.line; $('#gf0').textContent = gift.from || ''; show('gift'); audio.music('menu'); }
+function giftCard() { mode = 'gift'; setHall(true); show3?.drop(); show3 = null; gTap = 0; gOpen = -1; showGiftPortrait(gift.id); $('#gn').textContent = gift.name; $('#gline').textContent = gift.line; $('#gf0').textContent = gift.from || ''; show('gift'); audio.music('menu'); }
 click('#gopen', () => { mode = 'crate'; $('#ct').textContent = 'Tap the crate'; show('crate'); }); click('#gtrail', () => { const v = $('#tv'); v.src ||= 'trailer.mp4'; $('#film').classList.add('on'); audio.duck?.gain.setTargetAtTime(0, audio.ctx.currentTime, .1); v.play().catch(() => { }); });
 const shutFilm = () => { $('#tv').pause(); $('#film').classList.remove('on'); audio.duck?.gain.setTargetAtTime(1, audio.ctx.currentTime, .3); }; click('#tshut', shutFilm); $('#tv').onended = shutFilm;
 $('#crate').onclick = () => { if (gOpen >= 0) return; gTap++; gHit = 1; hall.spark.intensity = 90; sparks.userData.emit(0, .3, 1, 30); audio.play('big' + gTap % 3, .9, .9 + gTap * .08); vib(30); $('#ct').textContent = ['Tap the crate', 'It moved', 'Once more'][gTap] || ''; if (gTap >= 3) { gOpen = 0; flash = 1; audio.play('burst'); audio.play('thunder'); audio.play('cheer', .5); vib([60, 40, 120]); sparks.userData.emit(0, .4, 0, 110); setTimeout(() => { if (mode === 'crate') { pick = 0; giftPick(); } }, 1500); } };
@@ -495,7 +496,20 @@ function highlight(clip, done) {
   replayDone = () => { fin.clearCaption(); F = null; setRigs(me.build); done(); };
   replay();
 }
-const RC = { highlight, challengeAim, watchChallenge, fresh: FRESH, get me() { return me; }, store, level, have, S, get foe() { return foe; }, get pts() { return pts; }, get F() { return F; }, get rigs() { return rigs; }, get show3() { return show3; }, get mode() { return mode; }, get clock() { return clock; }, get bowl() { return AR.bowl; }, get tune() { return tune; }, hall, sparks, audio, dress, stage, setHall, show, start, shop, bars, vib, strike, tint, wore, setMode: m => { mode = m; }, restage: () => stage(draft ? { ...me.build, [sel]: draft } : me.build), refit: () => { const r = rigs[0]; if (r && r.key !== JSON.stringify(me.build)) { const n = new Rig(me.build); n.a = r.a; r.drop(); rigs[0] = n; } }, fx: o => { if (o.flash) flash = Math.max(flash, o.flash); if (o.shake) shake = Math.max(shake, o.shake); }, light: (x, y, z, i) => { hitL.position.set(x, y, z); hitI = Math.max(hitI, i); }, ring: ringAt, home, top0, demo: it => R.demo(it), lock: k => LK.open(k), rivals, pickArena, netFight, get round() { return round; },
+// Photograph the equipped rig in the arena while the settings panel is open.
+function renderTop(ctx, x, y, side) {
+  const view = cam.clone(), canvas = ren.domElement;
+  const { width, height } = canvas, crop = Math.min(width, height);
+  view.position.set(1.8, 3.2, 5.2);
+  view.lookAt(0, .66, 0);
+  view.fov = 2 * Math.atan(.34 * height / crop) * 180 / Math.PI;
+  view.updateProjectionMatrix();
+  ren.render(scene, view);
+  ctx.drawImage(canvas, (width - crop) / 2, (height - crop) / 2, crop, crop, x, y, side, side);
+  ren.render(scene, cam);
+}
+
+const RC = { renderTop, highlight, challengeAim, watchChallenge, fresh: FRESH, get me() { return me; }, store, level, have, S, get foe() { return foe; }, get pts() { return pts; }, get F() { return F; }, get rigs() { return rigs; }, get show3() { return show3; }, get mode() { return mode; }, get clock() { return clock; }, get bowl() { return AR.bowl; }, get tune() { return tune; }, hall, sparks, audio, dress, stage, setHall, show, start, shop, bars, vib, strike, tint, wore, setMode: m => { mode = m; }, restage: () => stage(draft ? { ...me.build, [sel]: draft } : me.build), refit: () => { const r = rigs[0]; if (r && r.key !== JSON.stringify(me.build)) { const n = new Rig(me.build); n.a = r.a; r.drop(); rigs[0] = n; } }, fx: o => { if (o.flash) flash = Math.max(flash, o.flash); if (o.shake) shake = Math.max(shake, o.shake); }, light: (x, y, z, i) => { hitL.position.set(x, y, z); hitI = Math.max(hitI, i); }, ring: ringAt, home, top0, demo: it => R.demo(it), lock: k => LK.open(k), rivals, pickArena, netFight, get round() { return round; },
   startLive: (r, p, n) => { start(r); if (p) { pts = [...p]; round = n || 1; } },
   forfeit: (p, n, over, quiet) => { pts = [...p]; round = n; F = null; drawPts(); if (over) { mode = 'end'; Garage.complete(me, pts[0] >= 3, null); R.end(pts[0] >= 3, `${foe.name} left the match.`); } else if (!quiet || mode === 'wait' || mode === 'aim') brief(); } };
 Builder.init(RC); Story.init(RC); Garage.init(RC); Maintenance.init(RC); R.init(RC); LK.init(RC); ON.init(RC); $('.fitRow').append($('#fins')); booted = true; wore();
