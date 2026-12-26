@@ -278,7 +278,7 @@ function tickFour(g, dt) {
     t.T = F.t; const rig = rigs[i]; rig.fight(t, g, clock);
     rig.aura.visible = rig.blur.visible = rig.trail.m.visible = false;
     squad.bars[i].style.transform = 'scaleX(' + (t.alive ? cl(t.spin) : 0) + ')';
-    if (i < 2) audio.spin(i, t.alive && !F.over ? t.spin : 0);
+    if (i < 2) audio.spin(i, t.alive && !F.over ? t.spin : 0, t.x);
   });
   if (!F.over) return;
   endT += dt;
@@ -536,7 +536,7 @@ function frame(dt) { clock += dt; const port = cam.aspect < 1, far = port ? 1.5 
     else if (mode === 'start') { hOrbT += dt * .1; hOrb += (hOrbT - hOrb) * Math.min(1, dt * 3.2); const o = Math.sin(hOrb) * 1.05, D = port ? 8.6 : 6.2; wp.set(Math.sin(o) * D, port ? 1.6 : 1.2, Math.cos(o) * D); wt.set(port ? 0 : 1.1, port ? -.75 : 0, 0); }
     else { const o = .2 + Math.sin(clock * .25) * .1, pv = view === 'part', low = pv && (sel === 'punt' || sel === 'hoogtestuk'), D = port ? (pv ? 10.6 : 15) : (pv ? 6.4 : 8.4); wp.set(Math.sin(o) * D, low ? .1 : pv ? 2.3 : 1.7, Math.cos(o) * D); wt.set(port ? 0 : D * .27, port ? (pv ? -1.85 : -1.75) : .25, 0); } }
   else { if (F && (mode === 'fight' || mode === 'end' || mode === 'brief' || mode === 'cine')) { if (!F.over && F.net) netStep(F, g); else if (!F.over) { acc += g; while (acc >= S.DT && !F.over) { S.step(F); acc -= S.DT; if (hist.length > 420) hist.shift(); hist.push({ t: F.t, s: F.tops.map(snap) }); } const q = F.over ? 1 : cl(acc / S.DT); F.tops.forEach(s => { s.rx = s.px + (s.x - s.px) * q; s.rz = s.pz + (s.z - s.pz) * q; }); } while (evi < F.events.length) onEvent(F.events[evi++]);
-      F.tops.forEach((s, i) => { s.T = F.t; rigs[i].fight(viewOf(s), g, clock); const v = cl(s.spin); if (mode === 'fight') { gb[i] += (v - gb[i]) * Math.min(1, dt * 2.2); setX(i, 0, v); setX(i, 1, Math.max(v, gb[i])); setX(i, 2, s.s.core === 'pulse' ? 1 - s.pulses / 4 : s.used ? 0 : cl(s.charge)); } audio.spin(i, s.alive ? s.spin : 0); }); if (mode === 'fight') { { const c = String(Math.floor(F.t)); if (clkE.textContent !== c) clkE.textContent = c; } if (F.over) { endT += dt; if (endT > (F.cause === 'spinout' ? 1.5 : 1.25)) { if (!me.set.replay) finish(); else replay(); } } } }
+      F.tops.forEach((s, i) => { s.T = F.t; rigs[i].fight(viewOf(s), g, clock); const v = cl(s.spin); if (mode === 'fight') { gb[i] += (v - gb[i]) * Math.min(1, dt * 2.2); setX(i, 0, v); setX(i, 1, Math.max(v, gb[i])); setX(i, 2, s.s.core === 'pulse' ? 1 - s.pulses / 4 : s.used ? 0 : cl(s.charge)); } audio.spin(i, s.alive ? s.spin : 0, s.rx); }); if (mode === 'fight') { { const c = String(Math.floor(F.t)); if (clkE.textContent !== c) clkE.textContent = c; } if (F.over) { endT += dt; if (endT > (F.cause === 'spinout' ? 1.5 : 1.25)) { if (!me.set.replay) finish(); else replay(); } } } }
     else if (mode === 'four') tickFour(g, dt);
     else if (mode === 'replay') stepReplay(dt);
     else if (mode === 'vs') { vsT += dt; rigs.forEach((r, i) => { r.idle(dt, 5 + vsT * 12); r.g.position.set((i ? 1 : -1) * (port ? .75 : 1.75), port ? (i ? -.35 : 2.0) : .55, port ? (i ? .8 : -.4) : 0); r.aura.userData.tick(clock, cl(vsT * 1.2)); r.lean.rotation.set(.16, 0, i ? .16 : -.16); }); if (vsT > 2.1) { $('#obs').textContent = ''; $('#did').innerHTML = ''; brief(); } }

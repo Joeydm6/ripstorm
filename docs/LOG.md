@@ -4,6 +4,14 @@ Newest first. One entry per test round: what was found, what changed, what the r
 
 ## Local group build, 26 December
 
+### Launcher and combat audio, 26 December
+
+The original heavy hits sounded much like light taps, the burst dominated the mix and the rotor loop skipped part of its cycle. The first combined finish test peaked above full scale.
+
+Rebuilt six mechanical effects with `python tools/audio.py --mechanical` and nine collisions with `python tools/impacts.py`. Heavy hits add a second slam and scattered fragments. Music and arena ambience recede briefly on launch and major impacts. The two rotor voices follow the tops across the bowl and use the full two-second loop. Updated the offline cache.
+
+Auditioned the original and revised effects and the eight-second Web Audio mix. `python tools/audio_test.py` decoded all 24 assets, checked consecutive variations and mute, and wrote `out/mix.wav` with a stereo peak of 0.80. First-match and offline tests passed in Chromium. Reviewed practice and fight screenshots. S23 and iPhone speaker checks remain open.
+
 ### First match and campaign
 
 A lost match used to give little help choosing the next part. The worker now compares replacements on identical seeds, with a trade-off and a workshop preview. The first-match browser run played through a loss, a win, fitting the new part and launching against the same CPU. The coach fixture separately forces a loss to check both layouts. The circuit test ran 20 story and 20 league fights and checked five one-time slot prizes. The browser test seeded earlier wins to reach the first boss and later the league gate. A human explanation of the counters is still untested.

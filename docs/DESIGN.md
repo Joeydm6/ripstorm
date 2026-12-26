@@ -47,6 +47,6 @@ Reliable competitive inventory, trading, networked four-player matches, continuo
 ## Known weak spots
 
 - Never measured on a real phone. `npm run perf` counts load, it does not measure frame rate.
-- Music and effects are synthesised in code and were never judged by ear while making them. Expect to replace the music.
+- The mechanical effects and combat mix have been auditioned in Chromium. Check impact weight on phone speakers. The original synthesised music remains in place.
 - Attack against defence is lopsided when both use full sets. Mixed builds even it out.
 - `sim.js` uses `Math.sin`, `Math.cos` and `Math.hypot`, which can differ slightly per browser. Do not let two phones simulate the same online fight on their own.

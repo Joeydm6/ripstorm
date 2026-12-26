@@ -1,28 +1,79 @@
 // Music and effects are rendered files in /audio, mixed with Web Audio.
 const FILES = ['battle', 'menu', 'hit0', 'hit1', 'hit2', 'hit3', 'hit4', 'hit5', 'big0', 'big1', 'big2', 'burst', 'thunder', 'rip', 'spin', 'tick', 'lock', 'win', 'lose', 'crowd', 'cheer', 'ooh', 'weld', 'servo'];
+// Match the louder ambience and stingers to the close-up mechanical sounds.
+const TRIM = { thunder: .45, cheer: .48, ooh: .78, lose: .65 };
 const LOOP = { battle: 50.526315789473685, menu: 43.63636363636363 };
-export const audio = { ctx: null, buf: {}, vol: { music: .7, sfx: .9 }, want: 'menu', cur: null, last: 0, kit: null, wake: false, // kit: the hit sound from the locker
+export const audio = { ctx: null, buf: {}, vol: { music: .7, sfx: .9 }, want: 'menu', cur: null, last: -Infinity, kit: null, wake: false, // kit: the hit sound from the locker
   // load() may run before any tap: the context starts suspended and decodes everything, init() on the first tap only resumes it
   load() { if (this.ctx) return; const C = window.AudioContext || window.webkitAudioContext; if (!C) return; try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { } // plays through the iPhone silent switch
-    const c = this.ctx = new C(); this.master = c.createDynamicsCompressor(); this.master.threshold.value = -10; this.master.ratio.value = 5; this.master.connect(c.destination); this.mg = c.createGain(); this.sg = c.createGain(); this.duck = c.createGain(); this.mg.connect(this.duck); this.duck.connect(this.master); this.sg.connect(this.master); this.apply();
+    const c = this.ctx = new C();
+    this.master = c.createDynamicsCompressor();
+    this.master.threshold.value = -9; this.master.knee.value = 10;
+    this.master.ratio.value = 8; this.master.attack.value = .003; this.master.release.value = .15;
+    // Leave headroom for simultaneous finish, impact and crowd transients.
+    const output = c.createGain(); output.gain.value = .8;
+    this.master.connect(output); output.connect(c.destination);
+    this.mg = c.createGain(); this.sg = c.createGain();
+    this.duck = c.createGain(); this.ambience = c.createGain();
+    this.mg.connect(this.duck); this.duck.connect(this.master);
+    this.ambience.connect(this.sg); this.sg.connect(this.master); this.apply();
     FILES.forEach(n => fetch(`audio/${n}.mp3`).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => { const p = c.decodeAudioData(b, ok, no); p?.catch?.(no); })).then(b => { this.buf[n] = b; if (n === this.want) this.music(n); if (n === 'spin') this.hum(); if (n === 'crowd') this.crowdOn(); }).catch(() => { })); },
   init() { this.load(); this.wake = true; if (this.ctx && this.ctx.state !== 'running') this.ctx.resume?.(); },
   get on() { return this.ctx?.state === 'running'; },
   apply() { if (!this.ctx) return; this.mg.gain.value = this.vol.music * .5; this.sg.gain.value = this.vol.sfx; },
-  music(n) { this.want = n; if (!this.ctx || !this.buf[n] || this.cur?.n === n) return; const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), g = c.createGain(); if (this.cur) { this.cur.g.gain.setTargetAtTime(0, t, .25); this.cur.s.stop(t + 1.5); } s.buffer = this.buf[n]; s.loop = true; s.loopStart = .2; s.loopEnd = .2 + LOOP[n]; g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(1, t, n === 'battle' ? .05 : .5); s.connect(g); g.connect(this.mg); s.start(t, .2); this.cur = { n, s, g }; },
+  music(n) { this.want = n; if (!this.ctx || !this.buf[n] || this.cur?.n === n) return; const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), g = c.createGain(); if (this.cur) { this.cur.g.gain.setTargetAtTime(0, t, .25); this.cur.s.stop(t + 1.5); } s.buffer = this.buf[n]; s.loop = true; s.loopStart = .2; s.loopEnd = .2 + LOOP[n]; g.gain.setValueAtTime(0, t); g.gain.setTargetAtTime(n === 'battle' ? .72 : 1, t, n === 'battle' ? .05 : .5); s.connect(g); g.connect(this.mg); s.start(t, .2); this.cur = { n, s, g }; },
   // before the first tap the context is suspended: sounds are dropped instead of piling up and firing all at once on the tap
-  play(n, v = 1, rate = 1, pan = 0, f = null) { if (!this.ctx || !this.buf[n] || (!this.wake && this.ctx.state !== 'running')) return; const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf[n]; s.playbackRate.value = rate; g.gain.value = v; if (f) { const q = c.createBiquadFilter(); q.type = f[0]; q.frequency.value = f[1]; s.connect(q); q.connect(g); } else s.connect(g); if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(this.sg); } else g.connect(this.sg); s.start(); },
-  hit(p, pan) { const t = performance.now(); if (t - this.last < 55) return; this.last = t; const k = this.kit || {}, v = Math.min(1, .25 + p * .55); this.play('hit' + (Math.random() * 6 | 0), v, (.88 + Math.random() * .22 - p * .06) * (k.r || 1), pan, k.f); if (k.lay) this.play(k.lay[0], v * k.lay[1], k.lay[2] * (.94 + Math.random() * .12), pan); },
+  play(n, v = 1, rate = 1, pan = 0, f = null) { if (!this.ctx || !this.buf[n] || (!this.wake && this.ctx.state !== 'running')) return; const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf[n]; s.playbackRate.value = rate; g.gain.value = v * (TRIM[n] ?? 1); if (f) { const q = c.createBiquadFilter(); q.type = f[0]; q.frequency.value = f[1]; s.connect(q); q.connect(g); } else s.connect(g); if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(this.sg); } else g.connect(this.sg); s.start();
+    if (n === 'rip') this.dip(.54, .32);
+  },
+  // Pick any take except the one just heard, even in a rapid exchange.
+  take(group, count) {
+    const last = this[group + 'Index'];
+    let i = Math.floor(Math.random() * (last === undefined ? count : count - 1));
+    if (i >= last) i++;
+    this[group + 'Index'] = i;
+    return group + i;
+  },
+  hit(p, pan) { const t = performance.now(); if (t - this.last < 55) return; this.last = t; const k = this.kit || {}, v = Math.min(1, .25 + p * .55); this.play(this.take('hit', 6), v, (.88 + Math.random() * .22 - p * .06) * (k.r || 1), pan, k.f); if (k.lay) this.play(k.lay[0], v * k.lay[1], k.lay[2] * (.94 + Math.random() * .12), pan); },
   // Locker previews never touch kit. A preview therefore cannot leak into a real match or race another preview.
   stopPreview() { clearTimeout(this.previewMid); clearTimeout(this.previewEnd); },
   preview(k = {}) { this.stopPreview(); const hit = (p, pan, i) => { const v = Math.min(1, .25 + p * .55); this.play('hit' + i, v, (1 - p * .06) * (k.r || 1), pan, k.f); if (k.lay) this.play(k.lay[0], v * k.lay[1], k.lay[2], pan); };
     hit(.7, -.32, 1); this.previewMid = setTimeout(() => hit(.9, .32, 4), 220); this.previewEnd = setTimeout(() => { this.play('big1', 1, (1.02) * (k.r || 1), 0, k.f); if (k.big) this.play(k.big[0], k.big[1], k.big[2], 0); }, 470); },
-  big(pan) { this.last = performance.now(); const k = this.kit || {}; this.play('big' + (Math.random() * 3 | 0), 1, (.94 + Math.random() * .1) * (k.r || 1), pan, k.f); if (k.big) this.play(k.big[0], k.big[1], k.big[2], pan); this.dip(.45, .35); },
-  dip(v, d) { if (!this.ctx) return; const t = this.ctx.currentTime, g = this.duck.gain; g.cancelScheduledValues(t); g.setTargetAtTime(v, t, .015); g.setTargetAtTime(1, t + d, .22); },
-  hum() { const c = this.ctx; this.h = [0, 1].map(i => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf.spin; s.loop = true; s.loopStart = .1; s.loopEnd = 1.9; g.gain.value = 0; s.connect(g); g.connect(this.sg); s.start(); return { s, g }; }); },
-  crowdOn() { const c = this.ctx, s = c.createBufferSource(), g = this.cg = c.createGain(); s.buffer = this.buf.crowd; s.loop = true; s.loopStart = .2; s.loopEnd = 8.2; g.gain.value = 0; s.connect(g); g.connect(this.sg); s.start(); this.crowd(this.cl || 0); },
-  crowd(v) { this.cl = v; if (this.cg) this.cg.gain.setTargetAtTime(v, this.ctx.currentTime, .4); },
-  spin(i, k) { if (!this.h) return; const t = this.ctx.currentTime; this.h[i].g.gain.setTargetAtTime(k > .02 ? .05 + .17 * k : 0, t, .08); this.h[i].s.playbackRate.setTargetAtTime(.55 + k * 1.1 + i * .06, t, .08); } };
+  big(pan) { this.last = performance.now(); const k = this.kit || {}; this.play(this.take('big', 3), 1, (.94 + Math.random() * .1) * (k.r || 1), pan, k.f); if (k.big) this.play(k.big[0], k.big[1], k.big[2], pan); this.dip(.45, .35); },
+  dip(v, d) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (t < this.dipUntil && v > this.dipLevel) return;
+    this.dipUntil = t + d; this.dipLevel = v;
+    for (const bus of [this.duck, this.ambience]) {
+      const g = bus.gain;
+      g.cancelScheduledValues(t);
+      g.setTargetAtTime(v, t, .012);
+      g.setTargetAtTime(1, t + d, .16);
+    }
+  },
+  hum() {
+    const c = this.ctx;
+    this.h = [0, 1].map(i => {
+      const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner?.();
+      // tools/audio.py pads a complete two-second loop with 200 ms of pre-roll.
+      s.buffer = this.buf.spin; s.loop = true; s.loopStart = .2; s.loopEnd = 2.2;
+      g.gain.value = 0; s.connect(g);
+      if (p) { g.connect(p); p.connect(this.ambience); } else g.connect(this.ambience);
+      s.start(0, .2 + i * .73);
+      return { s, g, p };
+    });
+  },
+  crowdOn() { const c = this.ctx, s = c.createBufferSource(), g = this.cg = c.createGain(); s.buffer = this.buf.crowd; s.loop = true; s.loopStart = .2; s.loopEnd = 8.2; g.gain.value = 0; s.connect(g); g.connect(this.ambience); s.start(); this.crowd(this.cl || 0); },
+  crowd(v) { this.cl = v; if (this.cg) this.cg.gain.setTargetAtTime(v * .65, this.ctx.currentTime, .4); },
+  spin(i, k, x = 0) {
+    const h = this.h?.[i]; if (!h) return;
+    const t = this.ctx.currentTime;
+    h.g.gain.setTargetAtTime(k > .02 ? .05 + .17 * k : 0, t, .08);
+    h.s.playbackRate.setTargetAtTime(.55 + k * 1.1 + i * .06, t, .08);
+    h.p?.pan.setTargetAtTime(Math.max(-.55, Math.min(.55, x / 10)), t, .065);
+  }
+};
 document.addEventListener('visibilitychange', () => { if (audio.ctx) document.hidden ? audio.ctx.suspend() : audio.ctx.resume(); });
 // iPhone unlocks sound only inside a tap, so every kind of first touch counts
 for (const e of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(e, () => audio.init(), { capture: true });
