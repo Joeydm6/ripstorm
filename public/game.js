@@ -156,17 +156,20 @@ async function findGift() { const m = /^#gift-([a-z0-9]{8,24})$/.exec(location.h
 function giftCard() { mode = 'gift'; setHall(true); show3?.drop(); show3 = null; gTap = 0; gOpen = -1; showGiftPortrait(gift.id); $('#gn').textContent = gift.name; $('#gline').textContent = gift.line; $('#gf0').textContent = gift.from || ''; show('gift'); audio.music('menu'); }
 click('#gopen', () => { mode = 'crate'; $('#ct').textContent = 'Tap the crate'; show('crate'); });
 
-/* ---------- first visit film: the sound-enabled tap is required by iPhone Safari ---------- */
-const OPENING_KEY = 'ripstorm-opening-20261226', FILM_URL = 'trailer.mp4?v=20261226-2';
-const seenOpening = () => { try { return localStorage.getItem(OPENING_KEY) === '1'; } catch { return false; } };
-function opening(next, force = false) {
-  if (!force && seenOpening()) return next();
+/* ---------- Opening film. Start on the tap so Safari can play sound. ---------- */
+const FILM_URL = 'trailer.mp4?v=20261226-2';
+function opening(next) {
   mode = 'opening'; audio.film(true);
   const film = $('#film'), stage = film.querySelector('.filmStage'), video = $('#tv'), fault = film.querySelector('.filmFault');
   let timer = 0, finished = false;
   const clear = () => { clearTimeout(timer); video.onended = video.onerror = video.onstalled = video.onwaiting = video.onplaying = video.ontimeupdate = null; };
   const release = () => { video.pause(); video.removeAttribute('src'); video.load(); };
-  const finish = (watched = true) => { if (finished) return; finished = true; clear(); release(); audio.film(false); stage.classList.remove('playing'); film.classList.remove('on'); if (watched && !force) try { localStorage.setItem(OPENING_KEY, '1'); } catch { } next(); };
+  const finish = () => {
+    if (finished) return;
+    finished = true; clear(); release(); audio.film(false);
+    stage.classList.remove('playing'); film.classList.remove('on');
+    next();
+  };
   const stalled = () => { if (finished) return; clearTimeout(timer); video.pause(); stage.classList.remove('playing'); fault.hidden = false; requestAnimationFrame(() => $('#filmRetry').focus()); };
   const watch = () => { clearTimeout(timer); timer = setTimeout(stalled, 7500); };
   const play = () => {
@@ -175,8 +178,8 @@ function opening(next, force = false) {
     video.muted = !me.set.music && !me.set.sfx; video.src = FILM_URL; video.currentTime = 0; audio.init(); watch();
     const attempt = video.play(); if (attempt) attempt.catch(stalled);
   };
-  video.onended = () => finish(true); video.onerror = stalled; video.onstalled = watch; video.onwaiting = watch; video.onplaying = watch; video.ontimeupdate = watch;
-  $('#filmRetry').onclick = play; $('#filmContinue').onclick = () => finish(false);
+  video.onended = finish; video.onerror = stalled; video.onstalled = watch; video.onwaiting = watch; video.onplaying = watch; video.ontimeupdate = watch;
+  $('#filmRetry').onclick = play; $('#filmContinue').onclick = finish;
   fault.hidden = true; stage.classList.remove('playing'); release(); show('film'); play();
 }
 $('#crate').onclick = () => { if (gOpen >= 0) return; gTap++; gHit = 1; hall.spark.intensity = 90; sparks.userData.emit(0, .3, 1, 30); audio.play('big' + gTap % 3, .9, .9 + gTap * .08); vib(30); $('#ct').textContent = ['Tap the crate', 'It moved', 'Once more'][gTap] || ''; if (gTap >= 3) { gOpen = 0; flash = 1; audio.play('burst'); audio.play('thunder'); audio.play('cheer', .5); vib([60, 40, 120]); sparks.userData.emit(0, .4, 0, 110); setTimeout(() => { if (mode === 'crate') { pick = 0; giftPick(); } }, 1500); } };
@@ -184,9 +187,12 @@ function giftPick(d = 0) { mode = 'start'; const n = gift.tops.length; pick = (p
 function giftTake() { const g = gift.tops[pick]; me.build = g.build; me.top = g.name; me.name = gift.name; for (const s of S.SLOTS) if (!me.owned[s].includes(g.build[s])) me.owned[s].push(g.build[s]); me.started = true; me.gift = gift.id; gift = null; store(); }
 
 /* ---------- menu ---------- */
-function home() { $('#garageOpen i').innerHTML = Garage.badge(me); mode = 'home'; setHall(false); setRigs(me.build); top0(); $('#mt').textContent = me.top; const nx = P.RIVALS.find(r => !me.riv[r.id]?.w); $('#mn').textContent = nx ? `Next: ${nx.name}` : 'All rivals beaten'; $('#mw').textContent = `${ownedN()} of 24 parts`; $('#mlk').textContent = `${L.state(me).own.length} of ${L.ITEMS.length} looks`; $('#ml').textContent = `${me.w} won, ${me.l} lost`; $('#gFriend span').textContent = ON.hint();
+function home() {
+  if (!me.started) return starter();
+  $('#gCup b').textContent = ON.hasCup() ? 'My cup' : 'Host cup';
+  $('#garageOpen i').innerHTML = Garage.badge(me); mode = 'home'; setHall(false); setRigs(me.build); top0(); $('#mt').textContent = me.top; const nx = P.RIVALS.find(r => !me.riv[r.id]?.w); $('#mn').textContent = nx ? `Next: ${nx.name}` : 'All rivals beaten'; $('#mw').textContent = `${ownedN()} of 24 parts`; $('#mlk').textContent = `${L.state(me).own.length} of ${L.ITEMS.length} looks`; $('#ml').textContent = `${me.w} won, ${me.l} lost`; $('#gFriend span').textContent = ON.hint();
   show('home'); audio.crowd(.07); dress.board(); audio.music('menu'); audio.spin(0, 0); audio.spin(1, 0); ON.homeHook(); }
-click('.back', home); click('#gCpu', rivals); click('#gShop', () => shop()); click('#gLook', () => LK.open()); click('#gBoard', board); click('#gSet', settings); click('#gFriend', () => ON.open());
+click('.back', home); click('#gCpu', rivals); click('#gShop', () => shop()); click('#gLook', () => LK.open()); click('#gBoard', board); click('#gSet', settings); click('#gFriend', () => ON.open()); click('#gCup', () => ON.host());
 
 /* ---------- rivals ---------- */
 const profiles = {
@@ -562,7 +568,7 @@ function board() { mode = 'panel'; show('board'); R.board(); }
 function settings() { mode = 'panel'; $('#nm').value = me.name; $('#mu').value = me.set.music; $('#fx').value = me.set.sfx; $('#vb1').checked = me.set.vib; $('#wd').checked = me.set.words; $('#rp').checked = me.set.replay; document.querySelectorAll('#gf button').forEach(b => b.setAttribute('aria-pressed', b.dataset.g === me.set.gfx)); $('#rs').textContent = 'Erase progress'; $('#rs').dataset.s = ''; show('settings'); }
 $('#nm').onchange = e => { me.name = e.target.value.trim().slice(0, 14) || 'You'; store(); }; $('#mu').oninput = e => { me.set.music = +e.target.value; audio.vol.music = me.set.music / 100; audio.apply(); store(); }; $('#fx').oninput = e => { me.set.sfx = +e.target.value; audio.vol.sfx = me.set.sfx / 100; audio.apply(); store(); }; $('#fx').onchange = () => audio.big(0); $('#wd').onchange = e => { me.set.words = e.target.checked; store(); }; $('#rp').onchange = e => { me.set.replay = e.target.checked; store(); }; $('#vb1').onchange = e => { me.set.vib = e.target.checked; store(); vib(40); };
 $('#testVoice').onclick = e => audio.testVoice(e.currentTarget);
-$('#watchFilm').onclick = () => opening(settings, true);
+$('#watchFilm').onclick = () => opening(settings);
 click('#gf button', b => { me.set.gfx = b.dataset.g; store(); applySet(); settings(); }); click('#rs', b => { if (!b.dataset.s) { b.dataset.s = 1; b.textContent = 'Tap again to erase everything'; return; } const s = me.set, account = me.account;
   try { localStorage.removeItem('ripstorm-highlights:' + (account || 'guest')); if (account) localStorage.removeItem('ripstorm-local:' + account); } catch { }
   me = FRESH(); me.set = s; if (account) me.account = account; store(); pick = 0; starter(); });
@@ -646,11 +652,14 @@ const draw1 = s => { if (window.__skip) return; rp.scene = s; bloomOn ? comp.ren
 const show1 = o => { const L = []; o.traverse(m => { L.push([m, m.visible, m.frustumCulled]); m.visible = true; m.frustumCulled = false; }); return () => L.forEach(([m, v, f]) => { m.visible = v; m.frustumCulled = f; }); };
 // draw everything once behind a cover, so nothing compiles or uploads later in a fight
 async function warmScenes() { const r = new Rig({ ...S.fullSet('aanval'), fin: L.get('paint.blackice').c }); r.aura.userData.tick(0, 1); r.blur.userData.tick(0, .5); pop.material.map = word('POW!'); const r2 = new Rig({ ...S.fullSet('balans'), fin: L.get('paint.blackice').c }, hall.scene); r2.aura.userData.tick(0, 1);
-  setRigs(me.build, P.RIVALS[0].build); rip.aim(); rip.tick(.016, .016, 'aim', null, rigs, 0); rip.view(wp, wt, 1, cam.aspect < 1, .016);
+  // A quality change can finish while a match result is still on screen.
+  // Compile with temporary models so both live tops survive the reward reveal.
+  const preview = [new Rig(me.build), new Rig(P.RIVALS[0].build)];
+  rip.aim(); rip.tick(.016, .016, 'aim', null, preview, 0); rip.view(wp, wt, 1, cam.aspect < 1, .016);
   const u1 = show1(scene); cam.position.set(6, 5, 9); cam.lookAt(0, 0, 0); const cs = [sparks.clone(), pop.clone()]; hall.scene.add(...cs); const u2 = show1(hall.scene);
   await Promise.all([compileFor(scene), compileFor(hall.scene)]); hall.scene.remove(...cs);
   draw1(scene); u1(); r.drop(); hall.scene.add(sparks); hall.scene.add(pop); draw1(hall.scene); u2(); r2.drop(); scene.add(sparks); scene.add(pop);
-  cam.position.copy(wp); cam.lookAt(wt); rip.lens(cam); draw1(scene); rip.off(); setRigs(me.build); rp.scene = inHall ? hall.scene : scene; warmed.add(bloomOn ? 'bloom' : 'direct'); }
+  cam.position.copy(wp); cam.lookAt(wt); rip.lens(cam); draw1(scene); rip.off(); preview.forEach(model => model.drop()); rp.scene = inHall ? hall.scene : scene; warmed.add(bloomOn ? 'bloom' : 'direct'); }
 async function warm() { const lt = $('#lt'); lt.textContent = 'Casting parts'; await tick0();
   for (const t of ['POW!', 'BANG!', 'CRACK!', 'CLANG!', 'BURST!', 'RING OUT!', 'SPIN OUT!', 'PERFECT!', 'RIP!', 'LAUNCH']) { const c = t === 'BURST!' ? '#ee4f1c' : t === 'SPIN OUT!' ? '#a9e9e0' : ['PERFECT!', 'RIP!', 'LAUNCH'].includes(t) ? '#dff7f2' : undefined; ren.initTexture(word(t, c)); }
   lt.textContent = 'Lighting the arena'; await tick0(); await warmScenes(); }
@@ -659,22 +668,28 @@ const warmed = new Set();
 function castRest() { const q = []; for (const v of [.36, .56]) for (const a of P.FAM) for (const s of S.SLOTS) q.push([v, a, s]); const busy = () => ['aim', 'fight', 'replay', 'vs', 'opening'].includes(mode);
   const go = d => { if (!q.length) return; if (busy() || (d && d.timeRemaining && d.timeRemaining() < 8)) return later(); const [v, a, s] = q.shift(); K.setQuality(v); K.buildTop(W, a, { only: s }); later(); }, later = () => window.requestIdleCallback ? requestIdleCallback(go, { timeout: 1500 }) : setTimeout(go, 120); later(); }
 // Auto quality may turn bloom off. That never happens mid-fight: it waits for a quiet screen and compiles the direct path first.
-let wantFast = false; async function goFast() { if (!wantFast || !bloomOn || ['aim', 'fight', 'replay', 'vs', 'opening'].includes(mode)) return; wantFast = false; bloomOn = false; if (!warmed.has('direct')) await warmScenes(); size(); }
+let wantFast = false; async function goFast() { if (!wantFast || !bloomOn || !['home', 'panel', 'shop', 'start', 'gift'].includes(mode)) return; wantFast = false; bloomOn = false; if (!warmed.has('direct')) await warmScenes(); size(); }
 const pendingGift = findGift();
-ready.then(async () => { applySet(); await warm(); gift = await pendingGift; castRest(); audio.load(); const next = () => gift ? giftCard() : me.started ? home() : starter(); const go = () => { $('#load').onclick = null; audio.init(); $('#load').style.opacity = 0; $('#load').style.pointerEvents = 'none'; setTimeout(() => $('#load').remove(), 450); next(); }; mode = 'boot'; setRigs(me.build); wp.set(3, 2.2, 8); frame(.016);
-  // Every new player deliberately starts the one opening film: this keeps video sound working in Safari.
-  const openIntro = () => {
-    const cover = $('#load');
-    cover.onclick = cover.onkeydown = null;
-    audio.init();
-    opening(next);
-    cover.style.opacity = 0; cover.style.pointerEvents = 'none';
-    setTimeout(() => cover.remove(), 700);
+ready.then(async () => {
+  applySet(); await warm(); gift = await pendingGift; castRest(); audio.load();
+  const next = () => {
+    if (gift) return giftCard();
+    if (me.started) return home();
+    if (location.hash === '#storm-cup') return ON.homeHook();
+    starter();
   };
+  mode = 'boot'; setRigs(me.build); wp.set(3, 2.2, 8); frame(.016);
   const cover = $('#load');
   cover.classList.add('rdy'); cover.setAttribute('role', 'button');
   $('#lt').textContent = 'Tap to start';
-  cover.onclick = window.__hold ? go : openIntro;
+  cover.onclick = () => {
+    cover.onclick = cover.onkeydown = null;
+    audio.init();
+    // Only the deterministic capture harness drives frames without the film.
+    if (window.__hold) next(); else opening(next);
+    cover.style.opacity = 0; cover.style.pointerEvents = 'none';
+    setTimeout(() => cover.remove(), 700);
+  };
   cover.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') cover.click(); };
   window.__g = { frame, T, cam, canvas: ren.domElement, get rigs() { return rigs; }, get show3() { return show3; }, stage, hall, dress, strike, setHall, setView, setSel: s => { sel = s; }, foe: i => { foe = P.RIVALS[i]; }, setRigs, S, P, set mode(m) { mode = m; }, set pull(v) { pull = v; }, get rep() { return rep; }, set flash(v) { flash = v; }, get gift() { return gift; }, get F() { return F; }, get mode() { return mode; }, get me() { return me; }, launch, start: i => start(P.RIVALS[i]), shop, home, aimUp, stats: () => ren.info.render.triangles };
   if (!window.__hold) { let last = performance.now(); ren.setAnimationLoop(n => { const ms = n - last; last = n; if (document.hidden || mode === 'opening') return; frame(Math.min(.05, ms / 1000)); if (me.set.gfx === 'auto' && ms < 200 && mode !== 'boot') { fpsT += ms; if (++fpsN >= 90) { const a = fpsT / fpsN; if (a > 21) { if (PR > 1.5) PR = 1.5; else if (bloomOn) wantFast = true; else PR = Math.max(1, PR - .25); size(); } fpsN = fpsT = 0; } } if (wantFast) goFast(); }); } });

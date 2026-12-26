@@ -13,6 +13,7 @@ let c = null, R = null, T = null, signup = true, busy = false, err = '', wantRoo
 let poll, initialCup = false;
 export const cupFinal = () => inCup() && T?.data?.matches.some(m => m.room === R.id && m.round === Math.log2(T.data.bracket || T.data.seats.length));
 export const inCup = () => !!R?.cup;
+export const hasCup = () => !!T;
 export const hint = () => T ? 'Return to bracket' : !N.who() && c.me.gift ? 'Create account & play' : 'Storm Cup & duels';
 export function init(ctx) { c = ctx;
   $('#friends .back').onclick = () => {
@@ -30,7 +31,7 @@ export const foe = () => R?.foe || null;
 export function homeHook() {
   if (location.hash === '#storm-cup') {
     history.replaceState(null, '', location.pathname);
-    open();
+    host();
     return;
   }
   if (Async.invited() && !$('#friends.on')) { open(); return; }
@@ -38,15 +39,32 @@ export function homeHook() {
   else if (initialCup) { initialCup = false; open(); if (N.who()) joinCup(T.id); }
 }
 export function open(id) { c.setMode('panel'); c.show('friends'); err = ''; if (id && N.on() && N.who()) join(id); else { if (id) wantRoom = id; draw(); } }
+export function host() {
+  if (T && !R) return open();
+  if (!N.who() && (!localStorage.getItem('ripstorm-code') || c.me.account)) signup = false;
+  open();
+  requestAnimationFrame(() => {
+    const target = $('#fCupGate') || $('#fCup');
+    target?.scrollIntoView({ block: 'center' });
+    target?.focus();
+  });
+}
 
 /* ---------- screens ---------- */
 function draw() { const el = $('#fren'), me = c.me, who = N.who(), code = localStorage.getItem('ripstorm-code');
   if (!N.on()) { el.innerHTML = `<p>Live battles are not switched on yet. Your build, parts and looks are saved on this phone.</p><button class="go" id="fRiv">Fight a rival</button>`; $('#fRiv').onclick = () => c.rivals(); return; }
-  if (!who) { el.innerHTML = `<div class="seg"><button data-m="1" aria-pressed="${signup}">New account</button><button data-m="0" aria-pressed="${!signup}">Sign in</button></div>
+  if (!who) { const hostGate = !T?.id && !wantRoom ? `<section class="cupGate"><img src="img/trophy.webp" alt=""><div><small>Storm Cup</small><b>8-player tournament</b><span>Sign in or create an account to invite players and start the draw.</span></div><button class="go" id="fCupGate">Host cup</button></section>` : '';
+    el.innerHTML = `${hostGate}<div class="seg"><button data-m="1" aria-pressed="${signup}">New account</button><button data-m="0" aria-pressed="${!signup}">Sign in</button></div>
     <p class="dim">${signup ? (code ? 'Your gift link is your invite. Pick a name and a password.' : 'Your invite is the code at the end of your gift link, after #gift-.') : 'Sign in to play friends and keep your progress on every phone.'}</p>
     <form id="fform" autocomplete="on"><label>Name<input name="name" maxlength="16" autocomplete="username" required value="${esc(signup ? me.name : '')}"></label><label>Password<input name="pass" type="password" minlength="6" autocomplete="${signup ? 'new-password' : 'current-password'}" required></label>${signup && !code ? '<label>Gift code<input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>' : ''}
     <p class="err">${esc(err)}</p><button class="go" ${busy ? 'disabled' : ''}>${busy ? 'One moment' : signup ? 'Create account' : 'Sign in'}</button></form>`;
     el.querySelectorAll('.seg button').forEach(b => b.onclick = () => { signup = b.dataset.m === '1'; err = ''; draw(); });
+    $('#fCupGate')?.addEventListener('click', () => {
+      $('#fCupGate').textContent = signup ? 'Create your account below' : 'Sign in below to host';
+      const field = $('#fform [name=name]');
+      field.focus();
+      field.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
     $('#fform').onsubmit = async e => { e.preventDefault(); if (busy) return; const f = new FormData(e.target), name = String(f.get('name')).trim(), pass = String(f.get('pass')), gc = String(f.get('code') || code || '').trim().toLowerCase().replace(/^.*#gift-/, '');
       busy = true; err = ''; draw(); try { if (signup) await N.signUp(gc, name, pass); else await N.signIn(name, pass); await sync(true, signup); } catch (x) { err = x.message; } busy = false; if (N.who() && wantRoom) { const id = wantRoom; wantRoom = null; join(id); } else if (N.who() && T?.id) joinCup(T.id); else draw(); };
     return; }
@@ -60,7 +78,7 @@ function draw() { const el = $('#fren'), me = c.me, who = N.who(), code = localS
     Async.mount(c, draw);
     $('#fOut').onclick = () => { N.signOut(); draw(); }; $('#fNew').onclick = () => { c.pickArena(() => join(N.code(), true)); };
     $('#fJoin').onsubmit = e => { e.preventDefault(); const id = String(new FormData(e.target).get('id')).toUpperCase().replace(/[^A-Z0-9]/g, ''); if (id.length === 5) join(id); };
-    $('#fCup').onclick = async () => { if (busy) return; busy = true; $('#fCup').disabled = true; try { const j = await N.createTournament(+$('#fCupSize').value, c.me); T = { id: j.id, data: j }; history.replaceState(null, '', `${location.pathname}#cup-${j.id}`); } catch (x) { err = x.message; } busy = false; draw(); };
+    $('#fCup').onclick = async () => { if (busy) return; const size = +$('#fCupSize').value; busy = true; $('#fCup').disabled = true; try { const j = await N.createTournament(size, c.me); T = { id: j.id, data: j }; history.replaceState(null, '', `${location.pathname}#cup-${j.id}`); } catch (x) { err = x.message; } busy = false; draw(); };
     $('#fCupJoin').onsubmit = async e => { e.preventDefault(); const id = String(new FormData(e.target).get('id')).toUpperCase().replace(/[^A-Z0-9]/g, ''); if (id.length !== 5) return; try { T = { id, data: await N.joinTournament(id, c.me) }; history.replaceState(null, '', `${location.pathname}#cup-${id}`); } catch (x) { err = x.message; } draw(); };
     return; }
   const s = R.seats, mine = s[R.seat], his = s[1 - R.seat], url = location.origin + location.pathname + (R.cup ? '#cup-' + R.cup : '#room-' + R.id);
@@ -96,7 +114,7 @@ function drawCup(el) { const d = T.data, share = `${location.origin}${location.p
     const button = document.createElement('button');
     button.className = 'alt cupNoShow';
     button.textContent = absent ? 'Mark present' : 'No show';
-    button.setAttribute('aria-label', button.textContent + ' · ' + seat.querySelector('span').textContent);
+    button.setAttribute('aria-label', button.textContent + ' Â· ' + seat.querySelector('span').textContent);
     button.onclick = () => change(() => N.attendance(cup.id, id, !absent));
     seat.append(button);
   });

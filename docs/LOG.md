@@ -2,6 +2,12 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Visible hosting and repeat opening, 26 December
+
+The first-run flag suppressed the film on every later visit. The account screen also hid the host action. Every page start now plays the intro on the first tap. The home menu and signed-out friends panel both expose Host cup, and the direct cup link reaches the account screen even without a starter. Hosting still requires authentication. Checked the menu in four mobile viewports and reviewed the rendered arena and a CPU round.
+
+A local cup run exposed a missing opponent model after a reward reveal. Quality warm-up now uses temporary models and waits for a quiet screen. Repeated the Chromium gift, signup, sign-in, eight-seat draw, live match and bracket return test. Reload with the old film flag set also played the video.
+
 ## Hosted Storm Cup, 26 December
 
 The old eighth join triggered an immediate draw and there was no attendance control. Hosts now check the roster, confirm a single server draw and can award uncontested matches by no-show. The new draw shows the actual pairs and the bracket connects the path to the champion. The first landscape layout squeezed the roster into a narrow sheet. Switched to full width and reviewed both orientations, including the draw, seven ready players, an eight-seat bracket and the winner.
