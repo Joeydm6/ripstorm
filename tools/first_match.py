@@ -1,4 +1,5 @@
 """Run a new player's first practice, scout change and full CPU match on mobile viewports."""
+import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,22 +18,24 @@ class Handler(SimpleHTTPRequestHandler):
 
 with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'public')) as server, sync_playwright() as pw:
     Thread(target=server.serve_forever, daemon=True).start()
-    browser = pw.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
+    webkit = os.environ.get('CUP_ENGINE') == 'webkit'
+    browser = pw.webkit.launch() if webkit else pw.chromium.launch(args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'])
     try:
-        page = browser.new_page(viewport={'width': 390, 'height': 844}, has_touch=True)
+        page = browser.new_page(**pw.devices['iPhone 13']) if webkit else browser.new_page(viewport={'width': 390, 'height': 844}, has_touch=True)
         page.set_default_timeout(45000)
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.add_init_script('window.__hold=1;window.__skip=true;crypto.getRandomValues=a=>(a[0]=42,a)')
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.wait_for_function('window.__g')
-        click = page.click
+        click = page.tap if webkit else page.click
         js = page.evaluate
 
         def shot(name):
             js('for(let i=0;i<24;i++)__g.frame(.05);__skip=false;__g.frame(.016);__skip=true')
             page.wait_for_timeout(350)
-            page.screenshot(path=out / f'first-{name}.png')
+            prefix = 'wk-first' if webkit else 'first'
+            page.screenshot(path=out / f'{prefix}-{name}.png', scale='css')
             assert not errors, errors
 
         js("""async () => {
@@ -46,13 +49,18 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
         click('#sgo')
         click('#gSet')
         click('#testVoice')
-        page.wait_for_function("document.querySelector('#testVoice').textContent === 'Let it rip!'")
+        if webkit and not js('!!(window.AudioContext || window.webkitAudioContext)'):
+            assert page.inner_text('#testVoice') == 'Audio unavailable'
+            print('Web Audio unavailable in this WebKit build. Checked muted fallback.')
+        else:
+            page.wait_for_function("document.querySelector('#testVoice').textContent === 'Let it rip!'")
         shot('announcer')
         click('#settings .back')
         click('#gCpu')
         assert js('__g.me.build.kern') == 'balans'
         snapshot = js('JSON.stringify(__g.me)')
-        for w, h in [(390, 844), (844, 390)]:
+        height = 664 if webkit else 844
+        for w, h in [(390, height), (844, 390)]:
             page.set_viewport_size(dict(width=w, height=h))
             shot(f'rivals-{w}')
             click('#practice')
@@ -79,7 +87,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
                 else:
                     click('#practiceExit')
                 assert js('__g.F === null && JSON.stringify(__g.me)') == snapshot
-        page.set_viewport_size(dict(width=390, height=844))
+        page.set_viewport_size(dict(width=390, height=height))
         click('#rl button:first-child')
         js('for(let i=0;i<70;i++)__g.frame(.05)')
         page.wait_for_selector('#applyScout')
