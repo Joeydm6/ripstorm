@@ -15,10 +15,10 @@ export const NEUTRAL = { weight: 0, clamp: 0, tip: 0 }; // each -1, 0 or 1
 // Applied only when an entry carries maintenance data. Ordinary, live and friend
 // entries omit it, so their numbers and seeded outcomes stay exactly the same.
 export const MATERIALS = {
-  steel: { n: 'Steel', c: '#b9c8c8' },
-  brass: { n: 'Brass', c: '#e5b55d', atk: 1.04, grip: 1.02, clamp: .99 },
-  titanium: { n: 'Titanium', c: '#9eb6c5', mass: .97, loss: .97, def: 1.01 },
-  polymer: { n: 'Polymer', c: '#6ff0e2', mass: .98, grip: 1.05, clamp: 1.04, atk: .99 }
+  steel: { n: 'Steel', c: '#b9c8c8', short: 'steady' },
+  brass: { n: 'Brass', c: '#e5b55d', short: '+ attack', atk: 1.04, grip: 1.02, clamp: .99 },
+  titanium: { n: 'Titanium', c: '#9eb6c5', short: '+ spin', mass: .97, loss: .97, def: 1.01 },
+  polymer: { n: 'Polymer', c: '#6ff0e2', short: '+ grip', mass: .98, grip: 1.05, clamp: 1.04, atk: .99 }
 };
 export function mulberry(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const cl = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -36,9 +36,8 @@ export function makeStats(type, tune = NEUTRAL, maintenance = null) {
   const s = { ...t, loss: t.loss * (1 - .05 * w) * (1 + .05 * p), atk: t.atk * (1 - .05 * w), def: t.def * (1 - .05 * c), clamp: t.clamp * (1 + .16 * c), grip: t.grip * (1 + .28 * p) };
   if (!maintenance) return s;
   for (const stat in SHARE) {
-    let condition = 0, material = 0, hasMaterial = false;
-    for (const slot in SHARE[stat]) { const share = SHARE[stat][slot], wear = maintenance.condition?.[slot] ?? 1, mat = MATERIALS[maintenance.material?.[slot]] || MATERIALS.steel; condition += share * wear; material += share * (mat[stat] ?? 1); hasMaterial ||= mat !== MATERIALS.steel; }
-    const strength = condition >= .7 ? 1 : 1 - .15 * (.7 - condition) / .7;
+    let strength = 0, material = 0, hasMaterial = false;
+    for (const slot in SHARE[stat]) { const share = SHARE[stat][slot], wear = maintenance.condition?.[slot] ?? 1, mat = MATERIALS[maintenance.material?.[slot]] || MATERIALS.steel, partStrength = wear >= .7 ? 1 : 1 - .15 * (.7 - wear) / .7; strength += share * partStrength; material += share * (mat[stat] ?? 1); hasMaterial ||= mat !== MATERIALS.steel; }
     s[stat] *= stat === 'loss' ? 1 / strength : strength;
     if (hasMaterial) s[stat] *= material;
   }

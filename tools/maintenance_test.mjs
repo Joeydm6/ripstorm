@@ -8,6 +8,8 @@ const base = S.makeStats(me.build), ready = S.makeStats(me.build, S.NEUTRAL, pre
 assert.equal(ready.atk, base.atk, 'default steel keeps the starter balance unchanged');
 const worn = S.makeStats(me.build, S.NEUTRAL, { condition: Object.fromEntries(S.SLOTS.map(s => [s, 0])), material: Object.fromEntries(S.SLOTS.map(s => [s, 'steel'])) });
 assert.ok(worn.atk / ready.atk >= .849 && worn.atk / ready.atk <= .851, 'broken parts lose at most 15% strength');
+const oneWorn = S.makeStats(me.build, S.NEUTRAL, { condition: { slagring: 0 }, material: Object.fromEntries(S.SLOTS.map(s => [s, 'steel'])) });
+assert.ok(oneWorn.atk < ready.atk, 'one worn part changes its weighted stat contribution');
 assert.deepEqual(S.makeStats(me.build), base, 'ordinary builds have unchanged stats');
 
 const fight = { t: 24, tops: [{ b: me.build, use: { kern: 2, slagring: 3, frame: 1, schijf: 3, hoogtestuk: 1, punt: 4 }, dealt: 3, taken: 3, nHit: 12 }] };

@@ -17,7 +17,7 @@ function state(me) {
   return m;
 }
 const part = (me, slot) => state(me).parts[key(slot, me.build[slot])];
-const pct = n => Math.round(n * 100);
+const pct = n => n > 0 ? Math.max(1, Math.round(n * 100)) : 0;
 const status = n => n >= .7 ? 'Ready' : n > 0 ? 'Worn' : 'Broken';
 const wearK = { steel: .9, brass: 1.08, titanium: .76, polymer: .94 };
 
@@ -61,7 +61,7 @@ function draw() {
   const me = c.me, m = state(me), el = $('#maintenanceList');
   el.innerHTML = SLOTS.map(slot => {
     const family = me.build[slot], p = m.parts[key(slot, family)], material = MATERIALS[p.material], repair = p.wear < 1, cost = p.wear <= 0 ? 15 : 8;
-    return `<article data-slot="${slot}" class="${status(p.wear).toLowerCase()}"><img src="img/${slot}-${family}.webp" alt=""><span><small>${SLOT[slot]} · <i style="--mat:${material.c}">${material.n}</i></small><b>${PART[slot][family].n}</b><em><u style="width:${pct(p.wear)}%"></u></em><strong>${pct(p.wear)}% · ${status(p.wear)}</strong></span><button class="alt material" data-material>${material.n}</button>${repair ? `<button class="repair" data-repair="${cost}" ${me.scrap < cost ? 'disabled' : ''}>${me.scrap < cost ? `Need ${cost} scrap` : 'Catch lightning'}<br><b>${me.scrap < cost ? '' : cost + ' scrap'}</b></button>` : ''}</article>`;
+    return `<article data-slot="${slot}" class="${status(p.wear).toLowerCase()}"><img src="img/${slot}-${family}.webp" alt=""><span><small>${SLOT[slot]} · <i style="--mat:${material.c}">${material.n}</i></small><b>${PART[slot][family].n}</b><em><u style="width:${pct(p.wear)}%"></u></em><strong>${pct(p.wear)}% · ${status(p.wear)}</strong></span><button class="alt material" data-material>${material.n}<small>${material.short}</small></button>${repair ? `<button class="repair" data-repair="${cost}" ${me.scrap < cost ? 'disabled' : ''}>${me.scrap < cost ? `Need ${cost} scrap` : 'Catch lightning'}<br><b>${me.scrap < cost ? '' : cost + ' scrap'}</b></button>` : ''}</article>`;
   }).join('');
   $('#maintenanceScrap').textContent = `${me.scrap} scrap`;
 }
