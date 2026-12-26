@@ -15,7 +15,7 @@ const sv = await (await fetch(API + '/save', { headers: { Authorization: 'Bearer
 ok((await fetch(API + '/save', { headers: { Authorization: 'Bearer ' + B.token.slice(0, -2) + 'xx' } })).status === 401, 'forged token refused');
 
 const room = 'T' + rnd.slice(0, 4).toUpperCase().replace(/[^A-Z0-9]/g, 'Q'), set = t => ({ kern: t, slagring: t, frame: t, schijf: t, hoogtestuk: t, punt: t });
-function join(tok, build, name) { return new Promise((res, rej) => { const w = new WebSocket(`${WS}/room/${room}?t=${tok}`), got = []; w.onmessage = e => { const m = JSON.parse(e.data); got.push(m); w.on?.(m); }; w.onopen = () => { w.send(JSON.stringify({ t: 'hello', build, top: name, look: { fin: '#ff0000' } })); res({ w, got }); }; w.onerror = rej; }); }
+function join(tok, build, name) { return new Promise((res, rej) => { const w = new WebSocket(`${WS}/room/${room}?t=${tok}`), got = []; w.onmessage = e => { const m = JSON.parse(e.data); got.push(m); w.on?.(m); }; w.onopen = () => { w.send(JSON.stringify({ t: 'hello', build, arena: name === 'Red' ? 'deck' : 'reef', top: name, look: { fin: '#ff0000' } })); res({ w, got }); }; w.onerror = rej; }); }
 const a = await join(A.token, set('aanval'), 'Red'), b = await join(B.token, set('verdediging'), 'Wall');
 const wait = (p, ms = 4000) => new Promise((res, rej) => { const t0 = Date.now(), f = () => { const v = p(); if (v) return res(v); if (Date.now() - t0 > ms) return rej(new Error('timeout')); setTimeout(f, 30); }; f(); });
 await wait(() => a.got.some(m => m.t === 'seats' && m.seats[1]?.build));
@@ -26,6 +26,7 @@ while (true) { const n = a.got.filter(m => m.t === 'fight').length;
   b.w.send(JSON.stringify({ t: 'rip', round, launch: { power: .8, straight: .7, pos: .2, tilt: .5 }, tune: { weight: 1, clamp: 0, tip: -1 } }));
   await wait(() => a.got.filter(m => m.t === 'fight').length > n && b.got.filter(m => m.t === 'fight').length > n);
   const fa = a.got.filter(m => m.t === 'fight').at(-1), fb = b.got.filter(m => m.t === 'fight').at(-1);
+  ok(fa.arena === 'deck', 'host arena used for both players');
   ok(JSON.stringify(fa) === JSON.stringify(fb), `round ${round}: both phones got the same fight (${fa.cause}, ${fa.track.length} frames, ${Math.round(JSON.stringify(fa).length / 1024)} KB), score ${fa.pts.join('-')}`);
   round++; if (fa.over) break; if (round > 12) ok(false, 'match never ended'); }
 console.log('match took', Date.now() - t0, 'ms');

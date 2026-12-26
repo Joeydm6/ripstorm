@@ -43,6 +43,12 @@ Neon SQL editor (console.neon.tech, project ripstorm): delete the player and fre
 
 ## Test locally
 
+For the eight-player cup, open **Versus friends**, sign in and choose **Start an 8-player tournament**. Each friend opens their own gift first to register. Share the cup link or enter the five-character code. The eighth distinct account triggers a random draw. Four quarterfinals, two semifinals and a final run on Platform 7. After a match, **Back to bracket** shows the next pairing when the round has finished. The link reopens an existing seat. Regular duels use the host's arena.
+
+The cup needs the new `TOURN` Durable Object and the v2 migration in `server/wrangler.toml`. Deploy the Worker before publishing the matching frontend. The local Worker uses its own test accounts.
+
+Run `npm test` from `server/` with the local Worker running to play an entire bracket. For the browser path, serve `public/` on 127.0.0.1 port 8147 and run `python tools/friend_path.py` from the repository root. This test generates its own gift and accounts, including a live quarterfinal opponent.
+
     cd server && npm run dev        # Worker on http://localhost:8787, a Durable Object stands in for Neon
     cd server && npm test           # two players: sign up, save, a full match, rematch, a third player refused, drop out and back
 

@@ -2,6 +2,16 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Cases, rivals and eight friends, 26 December
+
+The workshop played a servo over the click and hid the comparison below the fold. Browsing now plays the click alone. Six stats with signed changes and four bench results fit above the action row. Checked portrait and landscape layouts from 320 × 568 to 780 × 390. The tour now uses a dedicated loopback server and UTF-8 output on Windows.
+
+Locked previews initially hid the item colours and drew trails in the battle scene. The hall now owns its preview mesh, the top moves with the trail, and every sound has an isolated replay control. Reviewed the locker, rolling case, prize, engraved paint and both workshop orientations. Verified the preview sound events, without a listening test on phone speakers.
+
+Rivals now have portraits and scouting stories. Winning unlocks their home venue for selection. Played all five bowls and checked a loss and a first win against Mara. Two basic shader programs initially linked in the first fight. Compiling after both rigs exist on the active framebuffer fixed that. With King Tide equipped, sampled fight and impact frames across all five arenas peaked at 186 draws and about 515k triangles with zero program links. These are Chromium software-renderer samples, not device frame rates.
+
+The local Worker suite ran seven live bracket matches with eight test accounts, including a rejoin after the draw. A separate Chromium test used a synthetic encrypted gift, played the trailer, opened the crate, selected a top, registered, signed in, reloaded a cup, played a quarterfinal and returned to the bracket. No personal invite was consumed. No messages sent or production deployment performed.
+
 ## Online goes live, 25 December
 
 Changed: Neon project `ripstorm` in Frankfurt with the schema and the 8 invites, Worker deployed to `ripstorm.foil-circle.workers.dev` with `DATABASE_URL` and a fresh random `SESSION_KEY` as secrets (passed from the Neon CLI straight into `wrangler deploy --secrets-file`, the file deleted right after, nothing printed). `LIVE` in `public/net.js` points at it. Matches now keep their row when a player is deleted (`on delete set null`), so a password reset works.
