@@ -71,3 +71,50 @@ const manual = await post('/tournament', { size: 10 }, players[0].token);
 await post(`/tournament/${manual.id}/join`, {}, players[1].token); await post(`/tournament/${manual.id}/join`, {}, players[2].token);
 const before = await get(`/tournament/${manual.id}`, players[0].token); ok(before.canStart && !before.started, 'host can start a partial bracket at three players');
 const after = await post(`/tournament/${manual.id}/start`, {}, players[0].token); ok(after.started && after.matches.length, 'host starts the partial bracket');
+
+// An eight-seat hosted night uses an attendance check before the draw.  A no-show
+// never reaches a room and later walkovers do not mint match rewards.
+const hosted = await post('/tournament', { size: 8, manual: true, portrait: 'teal' }, players[0].token);
+for (const p of players.slice(1)) await post(`/tournament/${hosted.id}/join`, { portrait: 'crimson' }, p.token);
+let hostedState = await get(`/tournament/${hosted.id}`, players[0].token);
+ok(!hostedState.started && hostedState.manual && hostedState.seats.length === 8 && hostedState.seats[0].portrait === 'teal', 'manual eight-seat cup waits for attendance');
+ok((await post(`/tournament/${hosted.id}/attendance`, { id: hostedState.seats[7].id, absent: true }, players[1].token)).s === 403, 'only the host can mark attendance');
+hostedState = await post(`/tournament/${hosted.id}/attendance`, { id: hostedState.seats[7].id, absent: true }, players[0].token);
+ok(hostedState.absent.length === 1 && hostedState.canStart, 'host can mark a no-show before the draw');
+hostedState = await post(`/tournament/${hosted.id}/attendance`, { id: hostedState.seats[7].id, absent: false }, players[0].token);
+ok(!hostedState.absent.length && hostedState.canStart, 'host can restore a player before the draw');
+hostedState = await post(`/tournament/${hosted.id}/attendance`, { id: hostedState.seats[7].id, absent: true }, players[0].token);
+hostedState = await post(`/tournament/${hosted.id}/start`, {}, players[0].token);
+ok(hostedState.started && hostedState.bracket === 8 && hostedState.matches.filter(m => m.round === 1).length === 4 && hostedState.matches.some(m => m.bye), 'present players receive a fair eight-slot draw with a bye');
+while (!hostedState.champion) {
+  const m = hostedState.matches.find(x => x.a && x.b && !x.winner);
+  ok(!!m, 'a pending match remains until the champion is known');
+  const loser = m.b.id;
+  hostedState = await post(`/tournament/${hosted.id}/attendance`, { id: loser, absent: true, round: m.round, slot: m.slot }, players[0].token);
+  const done = hostedState.matches.find(x => x.round === m.round && x.slot === m.slot);
+  ok(done.winner && done.noShow === loser, 'host records a pending match as a walkover');
+}
+ok(hostedState.champion && hostedState.matches.filter(m => m.noShow).length >= 1, 'manual eight-player cup reaches a champion through walkovers');
+
+const guarded = await post('/tournament', { size: 8, manual: true }, players[0].token);
+for (const p of players.slice(1)) await post(`/tournament/${guarded.id}/join`, {}, p.token);
+let guardedState = await post(`/tournament/${guarded.id}/start`, {}, players[0].token);
+let guardedMatch = guardedState.matches.find(m => m.a && m.b && !m.winner);
+const account = person => players.find(x => x.name === person.name);
+const mine = await get(`/tournament/${guarded.id}`, account(guardedMatch.a).token);
+const room = mine.matches.find(m => m.round === guardedMatch.round && m.slot === guardedMatch.slot).room;
+const openSocket = p => new Promise((resolve, reject) => { const ws = new WebSocket(`${WS}/room/${room}?t=${p.token}&cup=${guarded.id}`); ws.onopen = () => resolve(ws); ws.onerror = reject; });
+const first = await openSocket(account(guardedMatch.a)), second = await openSocket(account(guardedMatch.b));
+const firstMessages = []; first.onmessage = event => firstMessages.push(JSON.parse(event.data));
+const contested = await post(`/tournament/${guarded.id}/attendance`, { id: guardedMatch.b.id, absent: true, round: guardedMatch.round, slot: guardedMatch.slot }, players[0].token);
+ok(contested.s === 409, 'host cannot walk over a match with both players present');
+const closed = new Promise(resolve => first.onclose = resolve); second.close(); await wait(() => firstMessages.some(m => m.t === 'left'));
+const [walk, conflict] = await Promise.all([
+  post(`/tournament/${guarded.id}/attendance`, { id: guardedMatch.b.id, absent: true, round: guardedMatch.round, slot: guardedMatch.slot }, players[0].token),
+  post(`/tournament/${guarded.id}/attendance`, { id: guardedMatch.a.id, absent: true, round: guardedMatch.round, slot: guardedMatch.slot }, players[0].token)
+]);
+ok([walk.s, conflict.s].sort().join() === '200,409', 'simultaneous conflicting walkovers choose one reservation');
+await closed;
+ok(first.readyState === WebSocket.CLOSED && firstMessages.some(m => m.t === 'walkover' && m.noShow === guardedMatch.b.id), 'a waiting player receives the walkover event and closes cleanly');
+const same = await post(`/tournament/${guarded.id}/attendance`, { id: walk.s === 200 ? guardedMatch.b.id : guardedMatch.a.id, absent: true, round: guardedMatch.round, slot: guardedMatch.slot }, players[0].token);
+ok(same.s === 200, 'the recorded no-show decision is idempotent');

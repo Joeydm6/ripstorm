@@ -58,7 +58,7 @@ Confirm `{"ok":true}`. The player can then sign in with the new password. Do not
 
 ## Test locally
 
-In **Versus friends**, choose 3–10 seats and share the cup link. The draw starts at capacity or when the host starts with at least three players. Byes fill the draw to the next power of two. Reopen the link to resume. Members can watch the latest played round from the bracket. They cannot send launches through this view.
+In **Versus friends**, choose 3–10 seats and share the cup link. Eight seats are selected by default. The host checks attendance and starts the draw with at least three present players, even when all seats are filled. A no-show can be reversed until the draw. Unclaimed seats are simply left out. The server shuffles the present players once and distributes byes to reach the next power of two. After the draw, the host may confirm a no-show for an uncontested pairing to advance the opponent without awarding match rewards. A completed result is final. Older automatic cups still draw at capacity. Reopen the link to resume. Members can watch the latest played round from the bracket. They cannot send launches through this view.
 
 Run these from server/ with isolated local test accounts. The first three commands start their own temporary Worker.
 
