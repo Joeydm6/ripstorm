@@ -113,13 +113,41 @@ function sigil(arch) { const s = [], P = f => { const a = new THREE.Shape(); f(a
   if (arch === 'balans') for (let i = 0; i < 2; i++) P(a => { const b = i * PI; a.absarc(0, 0, .22, b + .15, b + PI - .5, false); a.quadraticCurveTo(.02 * cos(b), .02 * sin(b), .1 * cos(b + .15), .1 * sin(b + .15)); a.closePath(); });
   return s; }
 // a personal finish: one colour for the painted parts, the light seams and the gem
-// a finish: '#over' or '#over|#seams|metal'. Colours and metal are uniforms, so no paint ever needs its own shader.
+// The five engraved finishes share one shader variant, warmed with Black Ice.
+const engravings = { '#e8eef0': [12,0], '#d9a514': [5,3], '#05080a': [9,-2], '#092f4c': [4,5], '#b88b08': [7,1] };
+function engrave(mat, ink, pattern) {
+  const wear = mat.onBeforeCompile;
+  mat.customProgramCacheKey = () => 'wear-inlay';
+  mat.onBeforeCompile = shader => {
+    wear(shader);
+    shader.uniforms.uInk = { value: ink };
+    shader.uniforms.uCut = { value: new THREE.Vector2(...pattern) };
+    shader.fragmentShader = 'uniform vec3 uInk; uniform vec2 uCut;\n' + shader.fragmentShader.replace(
+      '#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+      float radius = length(vOP.xz);
+      float phase = atan(vOP.z,vOP.x+.00001)*uCut.x*.159155 + radius*uCut.y + vOP.y*.7;
+      float cut = abs(fract(phase)-.5);
+      float edge = max(.01,fwidth(phase));
+      float line = 1.-smoothstep(.028,.028+edge,min(cut,abs(cut-.14)*1.8));
+      line *= (1.-smoothstep(.1,.32,edge))*smoothstep(.26,.55,radius);
+      diffuseColor.rgb = mix(diffuseColor.rgb,uInk,line);
+      totalEmissiveRadiance += uInk * line * .78;
+      roughnessFactor = mix(roughnessFactor,.24,line);`);
+  };
+}
 export const paintOf = s => { if (!s) return null; const [o, g, m] = String(s).split('|'); return { o, g: g || o, m: m ? +m : null }; };
 function finish(M, c) { const p = paintOf(c); if (!p) return M; const k = new THREE.Color(p.o), h = new THREE.Color(p.g), legendary = (p.m || 0) >= .9; M.over.color.copy(k); if (p.m !== null) { M.over.metalness = p.m; M.over.roughness = Math.min(M.over.roughness, .055 + (1 - p.m) * .18); M.over.clearcoat = 1; M.over.clearcoatRoughness = .035; }
   // Premium finishes read as layered lacquer under the storm lights, while the rest stays factory metal.
   if (M.over.iridescence !== undefined && p.m !== null) { M.over.iridescence = .34 + p.m * .38; M.over.iridescenceIOR = 1.42; M.over.iridescenceThicknessRange = [120, 420]; }
-  // Legendary paint reaches the outer plate and weight disc, so it changes the silhouette at a glance.
-  if (legendary) { M.plate.color.lerp(k, .7); M.disc.color.lerp(k, .42); [M.plate, M.disc].forEach(m => { m.metalness = Math.max(m.metalness, .65); m.roughness = Math.min(m.roughness, .16); m.clearcoat = 1; m.clearcoatRoughness = .045; }); }
+  if (legendary) {
+    const pattern = engravings[p.o] || [6, 2];
+    M.ring.color.lerp(k,.74); M.plate.color.lerp(k,.84); M.disc.color.lerp(k,.64);
+    M.cap.color.copy(h); M.bolt.color.lerp(h,.75); M.dark.color.lerp(k,.35);
+    for (const mat of [M.ring,M.over,M.plate,M.disc]) {
+      mat.metalness = .82; mat.roughness = .14; mat.clearcoat = 1; mat.clearcoatRoughness = .045;
+      engrave(mat,h,pattern);
+    }
+  }
   M.glow.color.copy(h).lerp(new THREE.Color('#fff'), .25).multiplyScalar(2.5); M.gem.color.copy(p.g === p.o ? k : h); M.gem.emissive.copy(h); M.gem.emissiveIntensity = Math.max(M.gem.emissiveIntensity || 0, .55); return M; }
 export function buildTop(world, arch, own) {
   const U = own ? { value: 0 } : wearUniform; WU = U;

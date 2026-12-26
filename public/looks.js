@@ -82,13 +82,40 @@ const svg = (b, v = '0 0 64 64') => `<svg viewBox="${v}" aria-hidden="true">${b}
 const grad = (id, a, b) => `<defs><linearGradient id="${id}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>`;
 let gid = 0;
 export function icon(it) { if (!it) return ''; const g = 'lg' + (gid++);
-  if (it.k === 'paint') { const p = paint(it.c); return svg(`${grad(g, p.o, p.m ? '#fff' : p.g)}<path d="M32 3 55 16l-5 30-18 15L14 46 9 16z" fill="url(#${g})" stroke="#06191c" stroke-width="3"/><path d="m32 3 0 58M9 16l23 13 23-13M14 46l18-17 18 17" fill="none" stroke="${p.g}" stroke-width="3" opacity=".9"/><circle cx="32" cy="29" r="7" fill="#fff" opacity=".8"/><circle cx="32" cy="29" r="3" fill="${p.g}"/>`); }
-  if (it.k === 'aura') { const a = it.c || '#6ff0e2', b = it.c2 || '#ffffff'; return svg(`${grad(g, a, b)}<path d="M32 3c6 12 18 17 18 31 0 15-11 26-18 28-7-2-18-13-18-28 0-9 4-15 10-22-1 9 2 13 7 16-2-10-1-17 1-25z" fill="url(#${g})" stroke="#06191c" stroke-width="3"/><path d="M32 27c5 7 7 11 7 17 0 5-3 9-7 11-4-2-7-6-7-11 0-5 3-9 5-13" fill="#fff" opacity=".72"/><path d="M9 57q23-11 46 0" fill="none" stroke="${a}" stroke-width="3" opacity=".7"/>`); }
-  if (it.k === 'trail') { const a = it.c, b = it.c2 === 'hue' ? '#18e0ff' : it.c2 || it.c, w = 6 + it.w * 6;
-    return svg(`<defs><linearGradient id="${g}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${b}" stop-opacity="0"/>${it.c2 === 'hue' ? '<stop offset=".35" stop-color="#9dff2e"/><stop offset=".65" stop-color="#f5e90a"/>' : ''}<stop offset="1" stop-color="${a}"/></linearGradient></defs><path d="M4 ${46 + w / 2}Q30 ${46 + w / 2} 50 ${30 + w / 2}L50 ${30 - w / 2}Q30 ${46 - w / 2} 4 ${46 - w / 2}z" fill="url(#${g})"/><circle cx="50" cy="30" r="9" fill="#dfe8e8" stroke="#06191c" stroke-width="3"/><circle cx="50" cy="30" r="3" fill="${a}"/>`); }
-  if (it.k === 'sound') { const c = RAR[it.r].c; return svg(`<path d="M8 25h11l14-13v40L19 39H8z" fill="#dfe8e8" stroke="#06191c" stroke-width="3" stroke-linejoin="round"/><path d="M40 20q9 12 0 24M48 12q15 20 0 40" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round"/><path d="M38 8h18M38 56h18" stroke="${c}" stroke-width="2" opacity=".5"/>${it.s.big ? `<path d="M54 5l-6 11h5l-6 11" fill="none" stroke="#f5e90a" stroke-width="3"/>` : ''}`); }
-  if (it.k === 'win') return svg(`${grad(g, it.c, '#ffffff')}<path d="M36 2 14 36h14l-6 26 28-38H36z" fill="url(#${g})" stroke="#06191c" stroke-width="3" stroke-linejoin="round"/><ellipse cx="32" cy="58" rx="22" ry="4" fill="none" stroke="${it.c}" stroke-width="2.5"/>`);
-  return svg(`<path d="M2 16h60l-7 16 7 16H2l7-16z" fill="#0f3b40" stroke="${RAR[it.r].c}" stroke-width="3" stroke-linejoin="round"/><path d="M12 22h40M12 42h40" stroke="${RAR[it.r].c}" stroke-width="1.5" opacity=".6"/><text x="32" y="39.5" text-anchor="middle" style="font:900 20px var(--D)" fill="#eef8f5">${it.n.split(' ').map(w => w[0]).join('')}</text>`); }
+  const p = it.k === 'paint' ? paint(it.c) : null;
+  const c = p?.o || it.c || RAR[it.r]?.c || '#6ff0e2';
+  const light = p?.g || (it.c2 === 'hue' ? '#6ff0e2' : it.c2) || c;
+  const metal = g + 'm', steel = `url(#${metal})`, ink = `url(#${g})`;
+  const defs = grad(g,c,light) + `<defs><linearGradient id="${metal}" x1="0" x2=".28" y1="0" y2="1">
+    <stop stop-color="#fff"/><stop offset=".26" stop-color="#91bfc9"/><stop offset=".44" stop-color="#f8ffff"/>
+    <stop offset=".48" stop-color="#29404b"/><stop offset=".73" stop-color="#688d98"/><stop offset="1" stop-color="#ecffff"/>
+    </linearGradient></defs>`;
+  const repeat = (n, body) => Array.from({length:n}, (_,i) => `<g transform="rotate(${i*360/n} 32 32)">${body}</g>`).join('');
+  const rotor = `<circle cx="32" cy="32" r="24" fill="#081f29" stroke="${steel}" stroke-width="3"/>
+    ${repeat(6,`<path d="M17 11 28 3l14 3-9 12-10 3Z" fill="${steel}" stroke="#091b24" stroke-width="1.5"/>
+      <path d="M22 11 29 6l9 1-7 9-7 2Z" fill="${ink}"/><path d="M21 12 29 6l7 1" stroke="#fff" fill="none" opacity=".8"/>
+      <circle cx="30" cy="13" r="1.45" fill="${light}"/>`)}
+    <circle cx="32" cy="32" r="14" fill="${ink}" stroke="${steel}" stroke-width="3"/>
+    <path d="m32 21 9 6v10l-9 6-9-6V27Z" fill="${c}" stroke="${light}" stroke-width="2"/>
+    <path d="m32 24 6 4-6 10-6-10Z" fill="#fff"/>`;
+  if (p) return svg(defs+rotor);
+  if (it.k === 'aura') return svg(defs+`<path d="M11 49Q5 39 9 23l8 9Q14 17 29 5l-1 14Q39 11 39 1q14 15 8 30l9-10q4 21-9 30Z" fill="${ink}" stroke="${c}" stroke-width="1.5"/>
+    <path d="M17 47q-3-7 4-17l5 8 10-18 2 15 7-6q5 14-4 19Z" fill="#fff"/>
+    <g transform="translate(5 32) scale(.84 .4)">${rotor}</g><ellipse cx="32" cy="51" rx="28" ry="7" stroke="${light}" fill="none" stroke-width="2"/>`);
+  if (it.k === 'trail') return svg(defs+`<path d="M2 57Q42 47 45 12l14 9Q50 55 2 57" fill="${ink}"/>
+    <path d="M4 48Q31 40 37 15M18 61Q47 56 56 36" stroke="${light}" stroke-width="2" fill="none"/>
+    <path d="M7 54Q46 40 47 18" fill="none" stroke="#fff" stroke-width="2"/>
+    <g transform="translate(29 1) scale(.56)">${rotor}</g>`);
+  if (it.k === 'sound') return svg(defs+`<circle cx="32" cy="32" r="24" fill="#071d27" stroke="${steel}" stroke-width="5"/>
+    <circle cx="32" cy="32" r="19" fill="none" stroke="${c}" stroke-width="2"/>
+    ${Array.from({length:11},(_,i)=>{const h=3+Math.abs(Math.sin(i*1.71+it.n.length))*Math.min(16,3+(5-Math.abs(5-i))*3);return `<path d="M${7+i*5} ${32-h}v${2*h}" stroke="${i%3 ? c : '#fff'}" stroke-width="3"/>`}).join('')}`);
+  if (it.k === 'win') return svg(defs+`<path d="M4 24 23 25 27 5l9 17 20-12-9 18 15 8-20 1 4 21-14-13-15 13 4-19-19 2 13-9Z" fill="${c}" opacity=".72"/>
+    <path d="M40 1 13 36h15l-7 26 31-39H38z" fill="${steel}" stroke="#06191c" stroke-width="3"/>
+    <path d="M36 13 21 32h12l-5 17 16-21H33z" fill="${ink}"/>`);
+  return svg(defs+`<path d="M2 18h60l-6 14 6 14H2l6-14z" fill="${steel}" stroke="#081922" stroke-width="2"/>
+    <path d="M13 13h38l-3 31-16 13-16-13z" fill="#0b2933" stroke="${c}" stroke-width="2"/>
+    <path d="m19 4 8 6 5-8 5 8 8-6-3 10H22zM20 43l12 5 12-5-12 10z" fill="${c}"/>
+    <text x="32" y="38" text-anchor="middle" style="font:900 20px var(--D)" fill="#eef8f5">${it.n.split(' ').map(w => w[0]).join('')}</text>`); }
 
 /* ---------- finishers: what the winner does, built only from what the scene already has ---------- */
 // c: ring, strike, light, fx, sparks, audio, dress. Called once with t=0, then every frame with the time since the win.

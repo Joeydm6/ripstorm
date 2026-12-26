@@ -134,11 +134,12 @@ function lookCard() { const it = L.get(X.look.id), R = L.RAR[it.r], me = c.me, o
 function wear() { const it = L.get(X.look.id), me = c.me; if (it.k === 'paint') me.build = { ...me.build, fin: it.c }; else if (it.k === 'aura' || it.k === 'trail') me.build = { ...me.build, [it.k]: it.id }; else L.state(me).on[it.k] = it.id;
   c.store(); c.wore?.(); c.audio.play('lock', .9, 1.2); c.vib(20); if (it.k === 'sound') demo(it); $('#xFit').hidden = true; $('#xOn').className = 'go'; $('#xr .ac').classList.add('one'); }
 export function demo(it) { c.audio.preview(it?.s || {}); }
-function stripUp() { const el = $('#roll .trk'), items = L.strip(X.look.id, 44, 37); el.innerHTML = items.map(i => `<div class="cell" style="--rc:${L.RAR[i.r].c}"><i>${L.icon(i)}</i><b>${esc(i.n)}</b></div>`).join(''); el.style.transform = 'translateX(0)'; X.roll = { k: -1, x: 0, end: 0, cell: -1, at: 37, D: X.fast ? 2.4 : 3.6, j: (Math.random() - .5) * .6 }; }
-const rollEnd = (R, w, cw) => R.end ||= R.at * cw + cw * (.5 + R.j * .7) - w / 2;
+function stripUp() { const el = $('#roll .trk'), items = L.strip(X.look.id, 44, 37); el.innerHTML = items.map(i => `<div class="cell" style="--rc:${L.RAR[i.r].c}"><small>${L.RAR[i.r].n}</small><i>${L.icon(i)}</i><b>${esc(i.n)}</b></div>`).join(''); el.style.transform = 'translateX(0)'; X.roll = { k: -1, x: 0, end: 0, cell: -1, at: 37, D: matchMedia('(prefers-reduced-motion:reduce)').matches ? .01 : X.fast ? 2.4 : 3.6, j: (Math.random() - .5) * .6 }; }
+const rollEnd = (R, w, cw) => R.at * cw + cw * (.5 + R.j * .7) - w / 2;
 function rollTick(dt) { const R = X.roll; if (!R || R.k < 0 || R.k >= 1) return; const el = $('#roll .trk'), w = $('#roll .win').clientWidth, cw = el.firstElementChild.offsetWidth + 8;
-  rollEnd(R, w, cw); R.k = Math.min(1, R.k + dt / R.D); const e = 1 - (1 - R.k) ** 4, x = R.end * e; el.style.transform = `translateX(${-x}px)`;
-  const n = Math.floor((x + w / 2) / cw); if (n !== R.cell) { R.cell = n; c.audio.play('tick', .3 + .3 * (1 - e), 1.35 + Math.random() * .15); }
+  R.end = rollEnd(R, w, cw); R.k = Math.min(1, R.k + dt / R.D); const e = 1 - (1 - R.k) ** 4, x = R.end * e; el.style.transform = `translateX(${-x}px)`;
+  const n = Math.floor((x + w / 2) / cw); if (n !== R.cell) { R.cell = n;
+    $('#roll').style.setProperty('--caseHue', el.children[n]?.style.getPropertyValue('--rc') || '#6ff0e2'); c.audio.play('tick', .3 + .3 * (1 - e), 1.35 + Math.random() * .15); }
   if (R.k >= 1) land(); }
 function land() { const R = X.roll, it = L.get(X.look.id), r = it.r; R.k = 1; const el = $('#roll .trk'), w = $('#roll .win').clientWidth, cw = el.firstElementChild.offsetWidth + 8; el.style.transform = `translateX(${-rollEnd(R, w, cw)}px)`;
   el.children[R.at].classList.add('got'); $('#xr').classList.add('landed'); X.landAt = X.open;
@@ -146,7 +147,7 @@ function land() { const R = X.roll, it = L.get(X.look.id), r = it.r; R.k = 1; co
   if (r >= 1) c.audio.play('big1', .45 + r * .1, 1.2); if (r >= 2) { c.audio.play('cheer', .6); c.fx({ flash: .5 }); } if (r >= 3) { c.audio.play('thunder', .8); c.fx({ flash: .9, shake: .3 }); } }
 function tapCrate() { if (!X) return; c.audio.init(); if (X.open < 0) { if (!X.landed) X.t = X.drop; open(); } else if (X.roll && X.roll.k < 1) { if (X.roll.k < 0) { X.roll.k = 0; $('#xr').classList.add('rolling'); } land(); } else if (!X.card) X.open = Math.max(X.open, X.view === 'look' ? (X.landAt ?? 0) + 1 : X.cardAt ?? .9); }
 function open() { if (X.open >= 0) return; X.open = 0; X.hit = 1; $('#xt').textContent = ''; c.fx({ flash: .6, shake: .2 }); c.audio.play('burst', .85); c.audio.play('thunder', .5); c.audio.play('cheer', .45); c.vib([50, 30, 90]); c.sparks.userData.emit(0, .4, 0, 100); c.hall.spark.intensity = 120; }
-function unhide() { $('#xr').classList.remove('rolling', 'landed'); const r = c.show3; if (!r) return; r.g.visible = true; r.lean.visible = true; for (const k in r.top.userData.parts) r.top.userData.parts[k].visible = true; X = null; }
+function unhide() { c.audio.stopPreview(); $('#xr').classList.remove('rolling', 'landed'); const r = c.show3; if (!r) return; r.trail.m.visible = false; r.trail.L = 0; r.g.visible = true; r.lean.visible = true; for (const k in r.top.userData.parts) r.top.userData.parts[k].visible = true; X = null; }
 function leave() { unhide(); c.setHall(false); c.setMode('end'); c.refit(); E.t = Math.max(E.t, E.beat); full(); }
 // called every frame in the hall while the crate is on stage
 export function hall(dt, wp, wt, port) {
@@ -160,8 +161,18 @@ export function hall(dt, wp, wt, port) {
   const look = X.view === 'look', wait = look && X.roll && X.roll.k < 1;
   if (r) { const q = cl((X.open - (look ? (X.landAt ?? 99) : X.cardAt ? X.cardAt - .3 : .12)) / .8), part = look ? null : X.part?.[0]; r.g.visible = q > 0; r.g.position.set(0, -1.4 + 1.5 * ease(q), 0);
     if (part) { r.pose(dt, 'part', part); for (const s in r.top.userData.parts) r.top.userData.parts[s].visible = s === part; } else r.pose(dt, 'join');
+    if (look && q > 0 && L.get(X.look.id).k === 'trail') {
+      const a = c.clock * 2.65;
+      r.g.position.x = Math.cos(a)*1.3*q;
+      r.g.position.z = Math.sin(a)*q;
+      r.trail.tick(r.g.position.x, r.g.position.z, 2.5*q, -.36);
+    } else { r.trail.m.visible = false; r.trail.L = 0; }
     r.aura.userData.tick(c.clock, look && r.build.aura ? .75 : X.open > 0 ? cl(1.2 - X.open * .4, .35, 1) : 0); c.hall.holo(X.open > .6 && part ? 1 : 0); }
-  if (!X.card && !wait && X.open > (look ? (X.landAt ?? 99) + (X.fast ? .5 : .9) : X.cardAt ?? (X.fast ? .55 : .8))) { if (look) $('#xr').classList.remove('rolling'); X.card = true; $('#xr').classList.add('card'); c.audio.play('lock', .8, 1.2); }
+  if (!X.card && !wait && X.open > (look ? (X.landAt ?? 99) + (X.fast ? .5 : .9) : X.cardAt ?? (X.fast ? .55 : .8))) { if (look) {
+      $('#xr').classList.remove('rolling');
+      const prize = L.get(X.look.id);
+      if (prize.k === 'sound') demo(prize);
+    } X.card = true; $('#xr').classList.add('card'); c.audio.play('lock', .8, 1.2); }
   const o = Math.sin(c.clock * .22) * .2 + .15, D = (port ? 11.2 : 8.4) - Math.min(.8, Math.max(0, X.open) * .8);
   wp.set(Math.sin(o) * D, port ? 2.6 : 2.1, Math.cos(o) * D); wt.set(port ? 0 : 2.0, port ? -1.7 : -.05, 0);
 }
