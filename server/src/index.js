@@ -22,13 +22,27 @@ function neonStore(env) { const sql = neon(env.DATABASE_URL); return {
   signup: async (code, name, pass, salt) => (await sql`with inv as (update invites set used_at = now() where code_hash = ${code} and used_at is null returning code_hash) insert into players (name, pass, salt, invite) select ${name}, ${pass}, ${salt}, code_hash from inv returning id, name`)[0] || null,
   getSave: async id => (await sql`select data, updated from saves where player = ${id}`)[0] || null,
   putSave: async (id, data) => { await sql`insert into saves (player, data, updated) values (${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict (player) do update set data = excluded.data, updated = now()`; },
-  match: async m => { await sql`insert into matches (room, a, b, winner, rounds) values (${m.room}, ${m.a}, ${m.b}, ${m.winner}, ${JSON.stringify(m.rounds)}::jsonb)`; } }; }
+  resetPass: async (name, pass, salt) => (await sql`update players set pass = ${pass}, salt = ${salt} where lower(name) = lower(${name}) returning id, name`)[0] || null,
+  rivals: async id => await sql`with mine as (
+      select *, case when a = ${id} then b else a end as rival,
+        case when winner = ${id} then 1 else 0 end as won,
+        case when a = ${id} then score_a else score_b end as mine_score,
+        case when a = ${id} then score_b else score_a end as rival_score
+      from matches where a = ${id} or b = ${id}
+    ), latest as (select distinct on (rival) rival, mine_score, rival_score, created from mine order by rival, created desc)
+    select p.id, p.name, count(*) filter (where mine.won = 1)::int as wins,
+      count(*) filter (where mine.won = 0)::int as losses, latest.mine_score, latest.rival_score, latest.created as played
+    from mine join players p on p.id = mine.rival join latest on latest.rival = mine.rival
+    group by p.id, p.name, latest.mine_score, latest.rival_score, latest.created order by latest.created desc`,
+  match: async m => { await sql`insert into matches (room, a, b, winner, rounds, score_a, score_b) values (${m.room}, ${m.a}, ${m.b}, ${m.winner}, ${JSON.stringify(m.rounds)}::jsonb, ${m.scoreA}, ${m.scoreB}) on conflict (room) do nothing`; } }; }
 export class Store extends DurableObject { // local only: the same calls on Durable Object storage
   async player(name) { return (await this.ctx.storage.get('p:' + name.toLowerCase())) || null; }
   async signup(code, name, pass, salt) { const inv = await this.ctx.storage.get('inv:' + code); if (inv === undefined || inv) return null; if (await this.player(name)) return null; const p = { id: crypto.randomUUID(), name, pass, salt }; await this.ctx.storage.put({ ['p:' + name.toLowerCase()]: p, ['inv:' + code]: p.id }); return { id: p.id, name }; }
   async getSave(id) { return (await this.ctx.storage.get('s:' + id)) || null; }
   async putSave(id, data) { await this.ctx.storage.put('s:' + id, { data, updated: new Date().toISOString() }); }
-  async match(m) { await this.ctx.storage.put('m:' + Date.now(), m); }
+  async resetPass(name, pass, salt) { const p = await this.player(name); if (!p) return null; Object.assign(p, { pass, salt }); await this.ctx.storage.put('p:' + p.name.toLowerCase(), p); return { id: p.id, name: p.name }; }
+  async match(m) { const k = 'm:' + m.room; if (await this.ctx.storage.get(k)) return; await this.ctx.storage.put(k, { ...m, created: new Date().toISOString() }); }
+  async rivals(id) { const rows = await this.ctx.storage.list({ prefix: 'm:' }), people = [...(await this.ctx.storage.list({ prefix: 'p:' })).values()], out = new Map(); for (const m of rows.values()) { if (m.a !== id && m.b !== id) continue; const mineA = m.a === id, rival = mineA ? m.b : m.a; let r = out.get(rival); if (!r) { const p = people.find(x => x.id === rival); if (!p) continue; r = { id: p.id, name: p.name, wins: 0, losses: 0 }; out.set(rival, r); } if (m.winner === id) r.wins++; else r.losses++; if (!r.played || r.played < m.created) Object.assign(r, { mine_score: mineA ? m.scoreA : m.scoreB, rival_score: mineA ? m.scoreB : m.scoreA, played: m.created }); } return [...out.values()].sort((a, b) => b.played.localeCompare(a.played)); }
   async invite(code) { if ((await this.ctx.storage.get('inv:' + code)) === undefined) await this.ctx.storage.put('inv:' + code, null); } }
 const store = env => env.DATABASE_URL ? neonStore(env) : env.STORE.get(env.STORE.idFromName('dev'));
 
@@ -47,9 +61,11 @@ export default { async fetch(req, env) {
       const p = await db.signup(id16, name, await hashPass(pass, salt), salt); if (!p) return json(h, { error: 'This gift code is unknown or already has an account.' }, 403);
       return json(h, { token: await token(env, p), name: p.name }); }
     if (path === '/signin' && req.method === 'POST') { const { name, pass } = await req.json(), p = await store(env).player(String(name || '')); if (!p || await hashPass(String(pass || ''), p.salt) !== p.pass) return json(h, { error: 'Wrong name or password.' }, 401); return json(h, { token: await token(env, p), name: p.name }); }
+    if (path === '/admin/reset-password' && req.method === 'POST') { const key = req.headers.get('X-Admin-Reset') || '', expected = env.ADMIN_RESET_KEY || (!env.DATABASE_URL ? 'dev-reset-key' : ''); if (!expected || key !== expected) return json(h, { error: 'Reset not authorised.' }, 403); const { name, pass } = await req.json(); if (!NAME.test(name || '') || String(pass || '').length < 6) return json(h, { error: 'Name 2 to 16 letters or digits, password at least 6.' }, 400); const salt = hex(crypto.getRandomValues(new Uint8Array(16))), p = await store(env).resetPass(name, await hashPass(pass, salt), salt); if (!p) return json(h, { error: 'Player not found.' }, 404); return json(h, { ok: true, name: p.name }); }
     if (path === '/save') { const u = await who(env, (req.headers.get('Authorization') || '').replace('Bearer ', '')); if (!u) return json(h, { error: 'Sign in again.' }, 401); const db = store(env);
       if (req.method === 'GET') return json(h, (await db.getSave(u.id)) || { data: null });
       if (req.method === 'PUT') { const t = await req.text(); if (t.length > 200000) return json(h, { error: 'Save too big.' }, 413); await db.putSave(u.id, JSON.parse(t).data); return json(h, { ok: true }); } }
+    if (path === '/rivals' && req.method === 'GET') { const u = await who(env, (req.headers.get('Authorization') || '').replace('Bearer ', '')); if (!u) return json(h, { error: 'Sign in again.' }, 401); return json(h, { rivals: await store(env).rivals(u.id) }); }
     const cup = /^\/tournament\/([A-Z0-9]{5})(?:\/(join|room))?$/.exec(path);
     if (cup) { const u = await who(env, (req.headers.get('Authorization') || '').replace('Bearer ', '')); if (!u) return json(h, { error: 'Sign in again.' }, 401);
       const d = env.TOURN.get(env.TOURN.idFromName(cup[1]));
@@ -80,12 +96,12 @@ export function runRound(entries, seed, bowl = 'platform') {
   return { seed, bowl, dt: DT * EVERY, track, events: F.events.map(e => { const o = {}; for (const k in e) o[k] = typeof e[k] === 'number' ? r4(e[k]) : e[k]; return o; }), end, dur: r4(F.t), winner: F.winner, cause: F.cause, DYN, FLAG };
 }
 export class Room extends DurableObject {
-  constructor(ctx, env) { super(ctx, env); this.env = env; this.s = null; ctx.blockConcurrencyWhile(async () => { this.s = (await ctx.storage.get('s')) || { seats: [null, null], pts: [0, 0], round: 1, rips: [null, null], rounds: [], again: [false, false], over: false, gone: [0, 0], arena: 'platform' }; }); }
+  constructor(ctx, env) { super(ctx, env); this.env = env; this.s = null; ctx.blockConcurrencyWhile(async () => { this.s = (await ctx.storage.get('s')) || { seats: [null, null], pts: [0, 0], round: 1, match: 1, rips: [null, null], rounds: [], again: [false, false], over: false, gone: [0, 0], arena: 'platform' }; }); }
   save() { return this.ctx.storage.put('s', this.s); }
   sockets(i) { return this.ctx.getWebSockets(String(i)); }
   send(i, m) { const t = JSON.stringify(m); for (const w of this.sockets(i)) try { w.send(t); } catch { } }
   all(m) { this.send(0, m); this.send(1, m); }
-  async done() { const s = this.s, winner = s.seats[s.pts[0] >= 3 ? 0 : 1].id; try { await store(this.env).match({ room: this.ctx.id.toString().slice(0, 16), a: s.seats[0].id, b: s.seats[1].id, winner, rounds: s.rounds }); } catch { } if (s.cup) try { await this.env.TOURN.get(this.env.TOURN.idFromName(s.cup)).fetch(new Request('https://tournament/result', { method: 'POST', headers: { 'X-Room': this.ctx.id.toString(), 'Content-Type': 'application/json' }, body: JSON.stringify({ winner }) })); } catch { } }
+  async done() { const s = this.s; if (s.recorded) return; s.recorded = true; await this.save(); const winner = s.seats[s.pts[0] >= 3 ? 0 : 1].id; try { await store(this.env).match({ room: this.ctx.id.toString().slice(0, 16) + ':' + (s.match || 1), a: s.seats[0].id, b: s.seats[1].id, winner, rounds: s.rounds, scoreA: s.pts[0], scoreB: s.pts[1] }); } catch { } if (s.cup) try { await this.env.TOURN.get(this.env.TOURN.idFromName(s.cup)).fetch(new Request('https://tournament/result', { method: 'POST', headers: { 'X-Room': this.ctx.id.toString(), 'Content-Type': 'application/json' }, body: JSON.stringify({ winner }) })); } catch { } }
   view(i) { const s = this.s; return { t: 'room', you: i, seats: s.seats.map(p => p && { name: p.name, top: p.top, build: p.build, title: p.title, on: this.sockets(s.seats.indexOf(p)).length > 0 }), pts: s.pts, round: s.round, ripped: s.rips.map(Boolean), over: s.over, arena: s.arena }; }
   async fetch(req) { const p = JSON.parse(req.headers.get('X-Player')), s = this.s, cup = req.headers.get('X-Tournament'); if (s.cup && cup !== s.cup) return new Response('Tournament match only', { status: 403 }); if (cup && !s.cup) { s.cup = cup; s.arena = 'platform'; await this.save(); } let i = s.seats.findIndex(x => x?.id === p.id);
     if (i < 0) { i = s.seats.findIndex(x => !x); if (i < 0) return new Response('Room is full', { status: 409 }); s.seats[i] = { id: p.id, name: p.name }; await this.save(); }
@@ -97,7 +113,7 @@ export class Room extends DurableObject {
       Object.assign(s.seats[i], { build: m.build, top: str(m.top, 16) || 'Top', title: str(m.title, 24) || '', look: { fin: str(lk.fin, 40), aura: str(lk.aura, 32), trail: str(lk.trail, 32) } }); await this.save(); this.all({ t: 'seats', arena: s.arena, seats: s.seats.map(x => x && { name: x.name, top: x.top, build: x.build, title: x.title, look: x.look }) }); ws.send(JSON.stringify(this.view(i))); return; }
     if (m.t === 'ping') return ws.send('{"t":"pong"}');
     if (m.t === 'rip') { if (s.over || m.round !== s.round || s.rips[i] || !s.seats[0]?.build || !s.seats[1]?.build) return; s.rips[i] = { launch: okLaunch(m.launch), tune: okTune(m.tune) }; await this.save(); this.send(1 - i, { t: 'ripped', i }); if (s.rips[0] && s.rips[1]) await this.fight(); return; }
-    if (m.t === 'again') { if (s.cup || !s.over) return; s.again[i] = true; await this.save(); this.send(1 - i, { t: 'again', i }); if (s.again[0] && s.again[1]) { Object.assign(s, { pts: [0, 0], round: 1, rips: [null, null], rounds: [], again: [false, false], over: false }); await this.save(); this.all({ t: 'rematch' }); } } }
+    if (m.t === 'again') { if (s.cup || !s.over) return; s.again[i] = true; await this.save(); this.send(1 - i, { t: 'again', i }); if (s.again[0] && s.again[1]) { Object.assign(s, { pts: [0, 0], round: 1, match: (s.match || 1) + 1, rips: [null, null], rounds: [], again: [false, false], over: false, recorded: false }); await this.save(); this.all({ t: 'rematch' }); } } }
   async fight() { const s = this.s, seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0, entries = [0, 1].map(k => ({ type: s.seats[k].build, tune: s.rips[k].tune, launch: s.rips[k].launch }));
     const r = runRound(entries, seed, s.arena), w = r.winner, p = POINTS[r.cause] || 1; if (w === 0 || w === 1) s.pts[w] = Math.min(3, s.pts[w] + p);
     s.rounds.push({ seed, entries, winner: w, cause: r.cause }); const round = s.round; s.round++; s.rips = [null, null]; s.over = s.pts[0] >= 3 || s.pts[1] >= 3;

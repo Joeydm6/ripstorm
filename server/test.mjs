@@ -12,7 +12,11 @@ ok((await post('/signin', { name: A.name, pass: 'wrong!' })).s === 401, 'wrong p
 ok((await post('/signin', { name: A.name, pass: 'secret1' })).token, 'sign in');
 await fetch(API + '/save', { method: 'PUT', headers: { Authorization: 'Bearer ' + A.token }, body: JSON.stringify({ data: { xp: 42, build: { kern: 'aanval' } } }) });
 const sv = await (await fetch(API + '/save', { headers: { Authorization: 'Bearer ' + A.token } })).json(); ok(sv.data?.xp === 42, 'cloud save round trip');
+const otherSave = await (await fetch(API + '/save', { headers: { Authorization: 'Bearer ' + B.token } })).json(); ok(otherSave.data === null, 'second account cannot read the first account save');
 ok((await fetch(API + '/save', { headers: { Authorization: 'Bearer ' + B.token.slice(0, -2) + 'xx' } })).status === 401, 'forged token refused');
+ok((await post('/admin/reset-password', { name: A.name, pass: 'newsecret' })).s === 403, 'unauthorised password reset refused');
+ok((await fetch(API + '/admin/reset-password', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Reset': 'dev-reset-key' }, body: JSON.stringify({ name: A.name, pass: 'newsecret' }) })).ok, 'admin password reset');
+ok((await post('/signin', { name: A.name, pass: 'secret1' })).s === 401 && (await post('/signin', { name: A.name, pass: 'newsecret' })).token, 'reset preserves account and changes only password');
 
 const room = 'T' + rnd.slice(0, 4).toUpperCase().replace(/[^A-Z0-9]/g, 'Q'), set = t => ({ kern: t, slagring: t, frame: t, schijf: t, hoogtestuk: t, punt: t });
 function join(tok, build, name) { return new Promise((res, rej) => { const w = new WebSocket(`${WS}/room/${room}?t=${tok}`), got = []; w.onmessage = e => { const m = JSON.parse(e.data); got.push(m); w.on?.(m); }; w.onopen = () => { w.send(JSON.stringify({ t: 'hello', build, arena: name === 'Red' ? 'deck' : 'reef', top: name, look: { fin: '#ff0000' } })); res({ w, got }); }; w.onerror = rej; }); }
@@ -30,10 +34,18 @@ while (true) { const n = a.got.filter(m => m.t === 'fight').length;
   ok(JSON.stringify(fa) === JSON.stringify(fb), `round ${round}: both phones got the same fight (${fa.cause}, ${fa.track.length} frames, ${Math.round(JSON.stringify(fa).length / 1024)} KB), score ${fa.pts.join('-')}`);
   round++; if (fa.over) break; if (round > 12) ok(false, 'match never ended'); }
 console.log('match took', Date.now() - t0, 'ms');
+await new Promise(resolve => setTimeout(resolve, 120));
+const ar = await (await fetch(API + '/rivals', { headers: { Authorization: 'Bearer ' + A.token } })).json(); ok(ar.rivals?.[0]?.name === B.name && ar.rivals[0].wins + ar.rivals[0].losses === 1 && ar.rivals[0].mine_score >= 0, 'one durable head-to-head record');
+const br = await (await fetch(API + '/rivals', { headers: { Authorization: 'Bearer ' + B.token } })).json(); ok(br.rivals?.[0]?.name === A.name && br.rivals[0].wins + br.rivals[0].losses === 1, 'rival only sees own head-to-head history');
 a.w.send('{"t":"again"}'); b.w.send('{"t":"again"}'); await wait(() => a.got.some(m => m.t === 'rematch') && b.got.some(m => m.t === 'rematch')); ok(true, 'rematch');
 // a third player cannot get in
 const c3 = await post('/dev/invite', { code: 'testc' + rnd }), C = await post('/signup', { code: 'testc' + rnd, name: 'Cy' + rnd.slice(0, 3), pass: 'secret3' });
 const full = await new Promise(res => { const w = new WebSocket(`${WS}/room/${room}?t=${C.token}`); w.onopen = () => res('open'); w.onerror = () => res('refused'); w.onclose = () => res('refused'); }); ok(full === 'refused', 'third player refused');
 // drop out and come back inside 30 seconds
 b.w.close(); await wait(() => a.got.some(m => m.t === 'left')); const b2 = await join(B.token, set('verdediging'), 'Wall'); await wait(() => a.got.some(m => m.t === 'back')); ok(true, 'left and came back');
-a.w.close(); b2.w.close(); process.exit(0);
+const timeoutRoom = 'F' + rnd.slice(0, 4).toUpperCase().replace(/[^A-Z0-9]/g, 'Q');
+const joinTimeout = (tok, build, name) => new Promise((res, rej) => { const w = new WebSocket(`${WS}/room/${timeoutRoom}?t=${tok}`), got = []; w.onmessage = e => got.push(JSON.parse(e.data)); w.onopen = () => { w.send(JSON.stringify({ t: 'hello', build, top: name })); res({ w, got }); }; w.onerror = rej; });
+const af = await joinTimeout(A.token, set('aanval'), 'Red'), bf = await joinTimeout(B.token, set('verdediging'), 'Wall');
+await wait(() => af.got.some(m => m.t === 'seats' && m.seats[1]?.build)); bf.w.close(); await wait(() => af.got.some(m => m.t === 'left'));
+const lost = await wait(() => af.got.find(m => m.t === 'forfeit'), 36000); ok(lost.i === 1 && lost.pts[0] === 1 && !lost.over, '30-second absence forfeits exactly one round');
+a.w.close(); b2.w.close(); af.w.close(); process.exit(0);
