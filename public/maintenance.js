@@ -1,5 +1,6 @@
 // CPU-only maintenance. It supplies data to sim.js but never mutates a fight.
 import { SLOTS, MATERIALS } from './sim.js';
+import { catchBolt } from './forge.js';
 import { PART, SLOT } from './parts.js';
 
 const $ = s => document.querySelector(s);
@@ -79,7 +80,15 @@ export function init(ctx) {
     const card = e.target.closest('[data-slot]'); if (!card) return;
     const me = c.me, slot = card.dataset.slot, p = part(me, slot), action = e.target.closest('button'); if (!action) return;
     if (action.hasAttribute('data-material')) { const i = MAT.indexOf(p.material); p.material = MAT[(i + 1) % MAT.length]; }
-    if (action.hasAttribute('data-repair')) { const cost = +action.dataset.repair; if (me.scrap < cost) return; me.scrap -= cost; p.wear = 1; c.hall?.work(); c.vib?.(20); }
+    if (action.hasAttribute('data-repair')) {
+      const cost = +action.dataset.repair;
+      if (me.scrap < cost) return;
+      return catchBolt(c, slot, cost, () => {
+        if (me !== c.me || p !== part(me, slot) || p.wear >= 1 || me.scrap < cost) return;
+        me.scrap -= cost; p.wear = 1; c.hall.work(); c.vib(20);
+        c.fx({ flash: .35 }); c.store(); c.audio.play('weld', .9); draw();
+      });
+    }
     c.store(); c.audio?.play('weld', .7); draw();
   });
 }

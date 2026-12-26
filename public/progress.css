@@ -67,3 +67,15 @@
 #fourResult{position:absolute;bottom:max(6%,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(92%,440px);padding:16px;background:#041e22ee;border-top:4px solid var(--volt);text-align:center}
 #fourResult h2{color:var(--volt);margin:7px 0 14px}
 #fourResult button{width:47%;font-size:18px}
+#forgeBolt{margin:auto;padding:20px;width:min(92vw,380px);background:#072b30;color:white;border:0;border-top:5px solid var(--volt);text-align:center;max-height:92dvh;overflow:auto}
+#forgeBolt::backdrop{background:#031419dc}
+#forgeBolt small{color:var(--teal);font-weight:bold;text-transform:uppercase}
+#forgeBolt h2{margin:4px 0 8px}
+#forgeBolt p{font-size:15px;min-height:38px}
+#forgeBolt .rail{height:26px;margin:12px 0 18px;position:relative;background:linear-gradient(90deg,var(--deep) 30%,var(--volt) 30% 70%,var(--deep) 70%);transform:skewX(-8deg)}
+#forgeBolt i{position:absolute;background:white;left:50%;top:-6px;width:10px;height:38px;transform:translateX(-50%);box-shadow:0 0 0 2px var(--deep),0 0 14px var(--teal)}
+#forgeBolt.charged .rail{background:var(--teal);box-shadow:0 0 18px #3cfbc577}
+#forgeBolt button{width:100%;margin-top:5px;min-height:44px}
+#forgeBolt button[hidden]{display:none}
+@media(prefers-reduced-motion:no-preference){#forgeBolt i{animation:forgeSlide 1.15s ease-in-out alternate infinite}}
+@keyframes forgeSlide{from{left:3%}to{left:97%}}

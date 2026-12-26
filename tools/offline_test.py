@@ -99,6 +99,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
         shot('maintenance')
         scrap = js('__g.me.scrap')
         click('[data-slot="slagring"] [data-repair]')
+        shot('catch')
+        click('#forgeBolt button:last-child')
+        assert js('__g.me.scrap') == scrap
+        click('[data-slot="slagring"] [data-repair]')
+        click('#forgeBolt button.alt')
+        click('#forgeBolt button.go')
         assert js('__g.me.scrap') == scrap - 8
         assert js("__g.me.maintenance.parts['slagring:balans'].wear") == 1
         click('#editTop')

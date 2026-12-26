@@ -5,7 +5,7 @@ import { prepare, after, canLaunch } from '../public/maintenance.js';
 const starter = S.fullSet('balans');
 const me = { build: { ...starter }, scrap: 80 };
 const base = S.makeStats(me.build), ready = S.makeStats(me.build, S.NEUTRAL, prepare(me).maintenance);
-assert.equal(ready.atk, base.atk, 'default steel keeps the starter balance unchanged');
+assert.deepEqual(ready, base, 'default steel keeps the starter balance unchanged');
 const worn = S.makeStats(me.build, S.NEUTRAL, { condition: Object.fromEntries(S.SLOTS.map(s => [s, 0])), material: Object.fromEntries(S.SLOTS.map(s => [s, 'steel'])) });
 assert.ok(worn.atk / ready.atk >= .849 && worn.atk / ready.atk <= .851, 'broken parts lose at most 15% strength');
 const oneWorn = S.makeStats(me.build, S.NEUTRAL, { condition: { slagring: 0 }, material: Object.fromEntries(S.SLOTS.map(s => [s, 'steel'])) });

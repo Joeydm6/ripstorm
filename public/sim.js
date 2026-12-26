@@ -36,10 +36,15 @@ export function makeStats(type, tune = NEUTRAL, maintenance = null) {
   const s = { ...t, loss: t.loss * (1 - .05 * w) * (1 + .05 * p), atk: t.atk * (1 - .05 * w), def: t.def * (1 - .05 * c), clamp: t.clamp * (1 + .16 * c), grip: t.grip * (1 + .28 * p) };
   if (!maintenance) return s;
   for (const stat in SHARE) {
-    let strength = 0, material = 0, hasMaterial = false;
-    for (const slot in SHARE[stat]) { const share = SHARE[stat][slot], wear = maintenance.condition?.[slot] ?? 1, mat = MATERIALS[maintenance.material?.[slot]] || MATERIALS.steel, partStrength = wear >= .7 ? 1 : 1 - .15 * (.7 - wear) / .7; strength += share * partStrength; material += share * (mat[stat] ?? 1); hasMaterial ||= mat !== MATERIALS.steel; }
-    s[stat] *= stat === 'loss' ? 1 / strength : strength;
-    if (hasMaterial) s[stat] *= material;
+    // Accumulate deviations so an untouched steel set is exactly neutral.
+    let penalty = 0, bonus = 0;
+    for (const [slot, share] of Object.entries(SHARE[stat])) {
+      const wear = maintenance.condition?.[slot] ?? 1;
+      const mat = MATERIALS[maintenance.material?.[slot]] || MATERIALS.steel;
+      if (wear < .7) penalty += share * .15 * (.7 - wear) / .7;
+      bonus += share * ((mat[stat] ?? 1) - 1);
+    }
+    s[stat] *= (stat === 'loss' ? 1 / (1 - penalty) : 1 - penalty) * (1 + bonus);
   }
   return s;
 }

@@ -114,7 +114,7 @@ async function sync(loud, signup = false) {
         }
       }
     }
-    const take = cloud && ((me.account && me.account !== owner.name) || (cloud.started && !me.started) ||
+    const take = cloud && ((loud && !signup && !me.account && cloud.started && cloud.xp >= me.xp) || (me.account && me.account !== owner.name) || (cloud.started && !me.started) ||
       cloud.xp > me.xp || (cloud.xp === me.xp && (cloud.edited || 0) >= (me.edited || 0)));
     if (take) {
       for (const k of Object.keys(me)) delete me[k];
@@ -122,7 +122,7 @@ async function sync(loud, signup = false) {
       localStorage.setItem('ripstorm', JSON.stringify(me));
       c.wore();
       if (loud) toast('Progress loaded from your account');
-      if (c.mode === 'home' && !R) c.home();
+      if (['home','start'].includes(c.mode) && me.started && !R && !loud) c.home();
     } else {
       if (signup) me.name = owner.name;
       me.account = owner.name;
