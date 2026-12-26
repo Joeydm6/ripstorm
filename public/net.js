@@ -29,7 +29,7 @@ addEventListener('pagehide', () => { if (acct && last) { clearTimeout(saveT); fe
 export const code = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
 // the room socket reconnects on its own for 30 seconds, so a phone that loses signal keeps its seat
 export function room(id, hello, on, cup = '') { let ws = null, dead = false, tries = 0, t0 = 0, ping = 0, was = false;
-  const open = () => { ws = new WebSocket(API.replace(/^http/, 'ws') + `/room/${id}?t=${encodeURIComponent(acct.token)}${cup ? `&cup=${encodeURIComponent(cup)}` : ''}`);
+  const open = () => { if (dead) return; ws = new WebSocket(API.replace(/^http/, 'ws') + `/room/${id}?t=${encodeURIComponent(acct.token)}${cup ? `&cup=${encodeURIComponent(cup)}` : ''}`);
     ws.onopen = () => { was = true; tries = 0; t0 = 0; ws.send(JSON.stringify({ t: 'hello', ...hello() })); clearInterval(ping); ping = setInterval(() => send({ t: 'ping' }), 20000); on({ t: 'open' }); };
     ws.onmessage = e => { try { on(JSON.parse(e.data)); } catch { } };
     ws.onclose = () => { clearInterval(ping); if (dead) return; t0 ||= Date.now(); if (!was && tries >= 2) { on({ t: 'lost', never: true }); return; } if (Date.now() - t0 > 30000) { on({ t: 'lost' }); return; } on({ t: 'retry' }); setTimeout(open, Math.min(4000, 500 * 2 ** tries++)); }; };
