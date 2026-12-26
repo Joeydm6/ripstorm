@@ -55,6 +55,20 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
         assert page.locator('#fit').is_disabled() or page.locator('#fit').inner_text() in ('Fit part', 'Craft for 100 scrap')
         assert not errors, errors
         print('Loss coach passed')
+        # A storage retry may deliver a personal award after the victory screen.
+        page.evaluate('''async () => {
+          const rewards = await import('./reward.js');
+          __g.P.RIVALS[0].id = 'live'; __g.mode = 'end';
+          rewards.end(true, 'Round won.');
+          window.late = () => rewards.setLiveAward({ xp: 100, scrap: 90, part: ['kern','uithouding'] });
+        }''')
+        assert page.is_disabled('#eRe')
+        before = page.evaluate('[__g.me.w, __g.me.xp, __g.me.scrap]')
+        page.evaluate('late();late()')
+        assert page.evaluate('[__g.me.w, __g.me.xp, __g.me.scrap]') == [before[0],before[1]+100,before[2]+90]
+        assert page.is_enabled('#eRe')
+        assert not errors, errors
+        print('Delayed award settled once')
     finally:
         browser.close()
         server.shutdown()

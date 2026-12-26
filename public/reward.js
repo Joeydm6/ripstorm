@@ -12,7 +12,14 @@ const LVSCRAP = 50; // past the last finish a level gives scrap
 
 let c = null, E = null, X = null, crateG = null, beam = null, coachId = 0; // crate group and its light beam, found in the hall
 let liveAward = null;
-export const setLiveAward = award => { liveAward = award || null; };
+export function setLiveAward(award) {
+  liveAward = award || null;
+  if (!award && E) E.pending = false;
+  if (award && E?.pending && c.mode === 'end' && c.foe.id === 'live') {
+    E.pending = false;
+    end(E.won, E.why, true);
+  }
+}
 export function init(ctx) {
   c = ctx; crateG = c.hall.scene.children.find(o => o.userData && o.userData.core); beam = c.hall.scene.children.find(o => o.material?.uniforms?.a && o.position.y === 6)?.material.uniforms.a || null;
   const me = c.me; me.crates ||= 0; pf(); P.FAM.forEach(a => { new Image().src = `img/slagring-${a}.webp`; }); // the unlock card shows these if (!me.lb) { const s = standing(me); me.lb = { p: s.p, r: s.r }; }
@@ -57,17 +64,19 @@ export function board() { const me = c.me, s = standing(me), was = me.lb || { p:
     const m = bl.querySelector('.me'); m?.classList.add('up'); const em = m?.querySelector('em'); if (em) { let t0 = 0; const run = n => { t0 ||= n; const k = cl((n - t0) / 900); em.textContent = Math.round(was.p + (s.p - was.p) * ease(k)); if (k < 1) requestAnimationFrame(run); }; requestAnimationFrame(run); } if (passed.length) { c.audio.play('lock', .7); c.audio.play('cheer', .35); c.vib(25); } }, 450); }
 
 /* ---------- end of a match ---------- */
-export function end(won, why) {
+export function end(won, why, settling = false) {
   const me = c.me, foe = c.foe, pts = c.pts, i = P.RIVALS.indexOf(foe), v = me.riv[foe.id] ??= { w: 0, l: 0 }, lv0 = c.level(), xp0 = me.xp, st0 = standing(me); pf();
   const live = foe.id === 'live', award = live ? liveAward : null; liveAward = null;
   let part = null, scrap = live ? (award?.scrap ?? 0) : (won ? 60 + Math.round(foe.skill * 50) : 25), gain = live ? (award?.xp ?? 0) : (won ? 100 : 40);
-  if (won) { me.w++; v.w++; me.streak++; me.best = Math.max(me.best, me.streak); if (award?.part && c.S.SLOTS.includes(award.part[0]) && P.FAM.includes(award.part[1]) && !c.have(award.part[0], award.part[1])) { part = award.part; me.owned[part[0]].push(part[1]); } else if (!live) { const no = c.S.SLOTS.flatMap(s => P.FAM.filter(a => !c.have(s, a)).map(a => [s, a])), fav = no.filter(([s, a]) => foe.build[s] === a), pool = fav.length ? fav : no; if (pool.length && (me.w <= 6 || Math.random() < .5)) { part = pool[Math.random() * pool.length | 0]; me.owned[part[0]].push(part[1]); } } }
-  else { me.l++; v.l++; me.streak = 0; }
+  if (won) {
+    if (!settling) { me.w++; v.w++; me.streak++; me.best = Math.max(me.best, me.streak); }
+    if (award?.part && c.S.SLOTS.includes(award.part[0]) && P.FAM.includes(award.part[1]) && !c.have(award.part[0], award.part[1])) { part = award.part; me.owned[part[0]].push(part[1]); } else if (!live) { const no = c.S.SLOTS.flatMap(s => P.FAM.filter(a => !c.have(s, a)).map(a => [s, a])), fav = no.filter(([s, a]) => foe.build[s] === a), pool = fav.length ? fav : no; if (pool.length && (me.w <= 6 || Math.random() < .5)) { part = pool[Math.random() * pool.length | 0]; me.owned[part[0]].push(part[1]); } } }
+  else if (!settling) { me.l++; v.l++; me.streak = 0; }
   const look = award?.look ? L.grant(me, award.look) : won && !live ? L.roll(me) : null; me.xp += gain; me.scrap += scrap; const lv1 = c.level(); let fin = null, bonus = 0;
   if (lv1 > lv0) { fin = FIN.find(f => f.lv === lv1) || null; if (fin) { fin = { ...fin, on: !me.build.fin || FIN.some(f => f.c === me.build.fin) }; if (fin.on) me.build = { ...me.build, fin: fin.c }; } else { bonus = LVSCRAP; me.scrap += bonus; } }
   const open = k => !k || !!me.riv[P.RIVALS[k - 1].id]?.w, unl = !foe.chapter && !live && won && v.w === 1 && P.RIVALS[i + 1] ? P.RIVALS[i + 1] : null;
   const next = foe.chapter ? (won ? foe.next : null) : won && !live ? unl || P.RIVALS.find((r, k) => r !== foe && open(k) && !me.riv[r.id]?.w) || null : null, st1 = standing(me); c.store();
-  E = { won, part, look, scrap, gain, xp0, lv0, lv1, fin, bonus, unl, next, st0, st1, t: 0, ht: 0, phase: 'beat', crate: !!(look || part || lv1 > lv0), a0: null, xpGo: 0 };
+  E = { won, why, pending: live && !award, part, look, scrap, gain, xp0, lv0, lv1, fin, bonus, unl, next, st0, st1, t: 0, ht: 0, phase: 'beat', crate: !!(look || part || lv1 > lv0), a0: null, xpGo: 0 };
   E.beat = (won ? 2.3 : 1.5) + (lv1 > lv0 ? .5 : 0);
   const e = $('#end'); e.className = 'scr beat' + (won ? ' won' : ''); $('#et').textContent = won ? 'Victory' : 'Defeat'; $('#et').className = won ? 'won' : '';
   $('#es').textContent = `${pts[0]} to ${pts[1]} against ${foe.name}. ${why}`;
@@ -75,8 +84,10 @@ export function end(won, why) {
   $('#rw').innerHTML = (unl ? `<div class="unl"><figure><img src="img/slagring-${unl.build.slagring}.webp" alt=""></figure><span><small>Rival unlocked</small><b>${esc(unl.name)}</b>${esc(unl.top)}. ${esc(unl.line)}</span></div>` : '')
     + `<div class="xpw"><span>Level <b id="xlv">${x.lv}</b></span><em>+${gain} XP</em><i class="xpb big"><u id="xb" style="width:${x.k * 100}%"></u></i><small id="xto">${x.left} to level ${x.lv + 1}</small></div>`
     + `<div class="chips"><div><b>+${scrap + bonus}</b>Scrap</div><div class="${up ? 'up' : ''}"><b>${up ? `${st0.r}<i>&#9656;</i>${st1.r}` : '#' + st1.r}</b>${passed.length ? `Passed ${esc(passed.join(', '))}` : up || st1.p === st0.p ? 'Rank' : `${st1.p > st0.p ? '+' : '-'}${Math.abs(st1.p - st0.p)} points`}</div></div>`;
+  if (E.pending) $('#rw').insertAdjacentHTML('afterbegin', '<p>Waiting for the server to confirm your rewards.</p>');
   const ac = $('#end .ac'), nx = $('#eNx'), re = $('#eRe'), sh = $('#eShop'); ac.classList.toggle('n4', !!next); nx.hidden = !next; if (next) nx.textContent = `Next: ${next.name}`; re.className = next ? 'alt' : 'go';
   sh.textContent = part ? 'Fit it now' : 'Workshop'; sh.onclick = e => { e.stopPropagation(); c.audio.play('tick'); if (part && c.me.build[part[0]] !== part[1]) c.shop(part[0], part[1], live ? null : 'rematch'); else c.shop(); };
+  re.disabled = E.pending;
   c.show('end');
   if (!won && !live && c.F) coachLoss(E, c.F.cause);
   if (won) { c.audio.crowd(.42); c.dress.cheer(1.3); c.audio.play('cheer', 1); c.fx({ flash: .6 }); }

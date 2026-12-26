@@ -174,9 +174,9 @@ function foeOf(p) { const lk = p.look || {}, b = { ...p.build }; if (typeof lk.f
   return { id: 'live', name: p.name, top: p.top || 'Top', build: b, skill: .6, line: 'Your friend, live.', title: p.title || '' }; }
 function msg(m) { if (!R) return; const other = () => R.seats[1 - R.seat];
   if (m.t === 'open') { err = ''; if (R.playing) toast('Connected'); }
-  else if (m.t === 'room') { const ended = m.over && c.mode === 'end'; if (m.award && !ended) Rewards.setLiveAward(m.award); R.seat = m.you; R.seats = m.seats.map((p, i) => p && { ...R.seats[i], ...p }); R.arena = m.arena || 'platform'; R.resume = m;
-    if (R.playing && m.round !== c.round && !ended) { R.mine = null; wait(null); c.forfeit(R.seat ? [m.pts[1], m.pts[0]] : m.pts, m.round, m.over, true); } maybeStart(); if (!R.playing) draw(); }
-  else if (m.t === 'seats') { R.seats = m.seats; R.arena = m.arena || R.arena || 'platform'; maybeStart(); if (!R.playing) draw(); }
+  else if (m.t === 'room') { const ended = m.over && c.mode === 'end'; if (m.award) Rewards.setLiveAward(m.award); R.seat = m.you; R.seats = m.seats.map((p, i) => p && { ...R.seats[i], ...p }); R.arena = m.arena || 'platform'; R.resume = m;
+    if (R.playing && m.round !== c.round && !ended) { R.mine = null; wait(null); c.forfeit(R.seat ? [m.pts[1], m.pts[0]] : m.pts, m.round, m.over, true); } maybeStart(); if (!R?.playing) draw(); }
+  else if (m.t === 'seats') { R.seats = m.seats; R.arena = m.arena || R.arena || 'platform'; maybeStart(); if (!R?.playing) draw(); }
   else if (m.t === 'ripped') { if (m.i !== R.seat) { R.theirs = true; if (R.mine) wait(`Waiting for ${other().name}`); else toast(`${other().name} has ripped`); } }
   else if (m.t === 'fight') { if (m.over && m.award) Rewards.setLiveAward(m.award); const l = R.mine; R.mine = null; R.theirs = false; wait(null); if (!l) return; m.seat = R.seat; c.netFight(m, l); }
   else if (m.t === 'left') { if (m.i !== R.seat) toast(`${other()?.name || 'Your friend'} lost connection. 30 seconds to come back.`, 4000); }
@@ -189,6 +189,9 @@ function msg(m) { if (!R) return; const other = () => R.seats[1 - R.seat];
   else if (m.t === 'lost') { err = m.never ? 'That room is full or does not exist.' : 'Connection lost.'; const was = R.playing; leave(); if (was) { toast(err, 4000); c.home(); } else draw(); }
   else if (m.t === 'error') err = m.error; }
 function maybeStart() { const s = R.seats; if (R.playing || R.seat < 0 || !s[0]?.build || !s[1]?.build) return; R.playing = true; R.foe = { ...foeOf(s[1 - R.seat]), arena: R.arena || 'platform' };
+  if (R.resume?.over) {
+    leave(); err = 'This match has ended. Create a room for a new duel.'; draw(); return;
+  }
   const r = R.resume, pts = r && r.pts ? (R.seat ? [r.pts[1], r.pts[0]] : r.pts) : [0, 0]; c.startLive(R.foe, pts, r?.round || 1); }
 
 // the game calls this instead of starting a local fight
