@@ -90,6 +90,32 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
                 break
         assert js('__g.me.w + __g.me.l') == 1
         shot('result')
+        if not js('__g.me.w'):
+            assert js('__g.me.l') == 1
+            js('for(let i=0;i<80;i++)__g.frame(.05); crypto.getRandomValues=a=>(a[0]=3,a);void 0')
+            click('#eRe')
+            js('for(let i=0;i<70;i++)__g.frame(.05)')
+            click('#tune [data-k=tip][data-v="-1"]')
+            for n in range(5):
+                click('#bgo')
+                page.press('#rip', 'Enter')
+                js("for(let i=0;i<3000 && ['fight','replay'].includes(__g.mode);i++)__g.frame(.05)")
+                if js('__g.mode') == 'end':
+                    break
+        assert js('__g.me.w') == 1
+        js('for(let i=0;i<220;i++)__g.frame(.05)')
+        click('#xOn')
+        shot('won-part')
+        before = js('JSON.stringify(__g.me.build)')
+        click('#xFit')
+        click('#fit')
+        page.wait_for_function("__g.mode==='vs'")
+        assert js('JSON.stringify(__g.me.build)') != before
+        js('for(let i=0;i<70;i++)__g.frame(.05)')
+        click('#bgo')
+        page.press('#rip', 'Enter')
+        assert js('__g.mode') == 'fight'
+
         assert not errors, errors
         print('Practice, scout, match passed', js('[__g.me.w,__g.me.l]'))
     finally:

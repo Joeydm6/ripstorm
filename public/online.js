@@ -1,5 +1,6 @@
 // Versus friends: sign in with the gift code, cloud save, and live rooms through a link.
 // The server runs every round; this file only shows screens and passes the result to game.js to play back.
+import * as Async from './challenge.js';
 import * as N from './net.js';
 import * as L from './looks.js';
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -23,6 +24,7 @@ export const live = () => !!(R && R.playing);
 export const foe = () => R?.foe || null;
 // home calls this: a room link opens the room once the menu is there
 export function homeHook() {
+  if (Async.invited() && !$('#friends.on')) { open(); return; }
   if (wantRoom) { const id = wantRoom; wantRoom = null; history.replaceState(null, '', location.pathname); open(id); }
   else if (initialCup) { initialCup = false; open(); if (N.who()) joinCup(T.id); }
 }
@@ -44,6 +46,8 @@ function draw() { const el = $('#fren'), me = c.me, who = N.who(), code = localS
     <button class="go" id="fNew">Create a room</button><p class="dim">You get a link to send. Your friend opens it, and the fight starts when you are both in.</p>
     <form id="fJoin" class="join"><input name="id" maxlength="5" placeholder="Room code" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Room code"><button class="alt">Join</button></form><label class="cupSize">Tournament players<select id="fCupSize" aria-label="Tournament players">${Array.from({ length: 8 }, (_, i) => i + 3).map(n => `<option value="${n}" ${n === 8 ? 'selected' : ''}>${n}</option>`).join('')}</select></label><button class="alt" id="fCup">Start tournament</button><form id="fCupJoin" class="join"><input name="id" maxlength="5" placeholder="Tournament code" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Tournament code"><button class="alt">Enter</button></form><p class="err">${esc(err)}</p>`;
     records(el, who);
+    seasonTable(el, who);
+    Async.mount(c, draw);
     $('#fOut').onclick = () => { N.signOut(); draw(); }; $('#fNew').onclick = () => { c.pickArena(() => join(N.code(), true)); };
     $('#fJoin').onsubmit = e => { e.preventDefault(); const id = String(new FormData(e.target).get('id')).toUpperCase().replace(/[^A-Z0-9]/g, ''); if (id.length === 5) join(id); };
     $('#fCup').onclick = async () => { if (busy) return; busy = true; $('#fCup').disabled = true; try { const j = await N.createTournament(+$('#fCupSize').value); T = { id: j.id, data: j }; history.replaceState(null, '', `${location.pathname}#cup-${j.id}`); } catch (x) { err = x.message; } busy = false; draw(); };
@@ -60,13 +64,23 @@ function drawCup(el) { const d = T.data, share = `${location.origin}${location.p
   if (!d) { el.innerHTML = '<p class="dim">Reading the bracket…</p>'; return; }
   const seats = Array.from({length:d.size || 8}, (_, i) => {
     const p = d.seats[i];
-    return `<li class="${p ? 'ready' : 'vacant'}"><small>0${i+1}</small><b>${p ? esc(p.name) : 'Open seat'}</b></li>`;
+    return `<li class="${p ? 'ready' : 'vacant'}"><small>${String(i+1).padStart(2,'0')}</small><b>${p ? esc(p.name) : 'Open seat'}</b></li>`;
   }).join('');
-  const lastRound = Math.max(1, ...d.matches.map(m => m.round)), roundName = m => m.round === lastRound ? 'Final' : m.round === lastRound - 1 ? 'Semifinal' : `Round ${m.round}`;
-  const lines = d.matches.map(m => `<li class="cm r${m.round}${m.room ? ' mine' : ''}"><small>${roundName(m)}</small><b>${esc(m.a?.name || '—')} <i>vs</i> ${esc(m.b?.name || '—')}</b><span>${m.winner ? `${esc(m.winner.name)} ${m.round === lastRound ? 'wins the cup' : m.bye ? 'takes a bye' : 'advances'}` : m.room ? 'Ready to rip' : 'Waiting for result'}</span></li>`).join('');
+  const lastRound = Math.ceil(Math.log2(Math.max(3, d.seats.length))), roundName = m => m.round === lastRound ? 'Final' : m.round === lastRound - 1 ? 'Semifinal' : `Round ${m.round}`;
+  const lines = d.matches.map(m => `<li class="cm r${m.round}${m.room ? ' mine' : ''}"><small>${roundName(m)}</small><b>${esc(m.a?.name || '—')} <i>vs</i> ${esc(m.b?.name || '—')}</b><span>${m.winner ? `${esc(m.winner.name)} ${m.round === lastRound ? 'wins the cup' : m.bye ? 'takes a bye' : 'advances'}` : m.room ? 'Ready to rip' : 'Waiting for result'}</span>${m.a && m.b && !m.room ? `<button class="alt" data-watch="${m.round}" data-slot="${m.slot}">Watch last round</button>` : ''}</li>`).join('');
   const mine = d.matches.find(m => m.room && (m.a?.id === d.you || m.b?.id === d.you));
   el.innerHTML = `<div class="rm"><small>Storm bracket</small><b>${T.id}</b><button class="go" id="cShare">${d.started ? 'Share link' : 'Send invite'}</button></div><p class="dim">${d.champion ? `${esc(d.champion.name)} takes the storm.` : d.started ? 'The bracket is live. Win to advance.' : `${d.seats.length}/${d.size || 8} friends ready.${d.canStart ? ' Start now, or wait for the full group.' : ''}`}</p>${d.canStart ? '<button class="go" id="cStart">Draw bracket</button>' : ''}${mine ? '<button class="go" id="cPlay">Play your match</button>' : ''}<ol class="cup ${lines ? '' : 'lobby'}">${lines || seats}</ol><button class="alt" id="cBack">Close bracket</button><p class="err">${esc(err)}</p>`;
   $('#cShare').onclick = async () => { try { if (navigator.share) await navigator.share({ title: 'Ripstorm tournament', text: d.started ? 'Return to the Ripstorm bracket.' : `Join my ${d.size || 8}-player Ripstorm tournament. Code ${T.id}.`, url: share }); else { await navigator.clipboard.writeText(share); toast('Tournament link copied'); } } catch { } };
+  el.querySelectorAll('[data-watch]').forEach(b => b.onclick = async () => {
+    const cup = T;
+    clearTimeout(poll);
+    b.disabled = true;
+    try {
+      const replay = await N.watch(cup.id, b.dataset.watch, b.dataset.slot);
+      if (T !== cup || R || !$('#friends.on')) return;
+      c.watchChallenge(replay, () => { c.setMode('panel'); c.show('friends'); draw(); });
+    } catch (x) { if (T === cup && !R) { toast(x.message); draw(); } }
+  });
   if (mine) $('#cPlay').onclick = () => join(mine.room, false, T.id);
   if (d.canStart) $('#cStart').onclick = async () => { try { T.data = await N.startTournament(T.id); err = ''; } catch (x) { err = x.message; } draw(); };
   $('#cBack').onclick = () => { clearTimeout(poll); T = null; history.replaceState(null, '', location.pathname); draw(); };
@@ -193,5 +207,26 @@ function records(el, owner) {
         list.append(card);
       }
     } catch { list.textContent = 'Records unavailable. Reopen to retry.'; }
+  };
+}
+
+function seasonTable(el, owner) {
+  const box = document.createElement('details');
+  box.id = 'season';
+  box.innerHTML = '<summary>Season standings</summary><div></div>';
+  $('#records').after(box);
+  const list = box.querySelector('div');
+  box.ontoggle = async () => {
+    if (!box.open) return;
+    list.textContent = 'Loading standings…';
+    try {
+      const { month, week, season, champions } = await N.seasons();
+      if (!el.contains(box) || owner !== N.who()) return;
+      const table = (name, rows) => '<h4>' + esc(name) + '</h4>' + (rows.length ? rows.map(r =>
+        `<p class="${r.name === owner.name ? 'me' : ''}"><b>${esc(r.name)}</b><span>${r.wins} W · ${r.losses} L</span></p>`).join('') : '<p>No matches yet</p>');
+      list.innerHTML = table('This week', week) + table(month, season) +
+        '<small>Most wins, then fewest losses. Weeks start Monday, 00:00 UTC.</small>' +
+        (champions.length ? '<h4>Season champions</h4>' + champions.map(t => `<p><b>${esc(t.names.join(' & '))}</b>${esc(t.month)}</p>`).join('') : '');
+    } catch { list.textContent = 'Standings unavailable. Reopen to retry.'; }
   };
 }

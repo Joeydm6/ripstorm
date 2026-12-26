@@ -7,6 +7,9 @@ import { buildHall, dressArena } from './sets.js';
 import * as R from './reward.js';
 import * as L from './looks.js';
 import * as LK from './locker.js';
+import * as Highlights from './highlights.js';
+import * as Builder from './builder.js';
+import * as Story from './story.js';
 import * as Garage from './garage.js';
 import * as ON from './online.js';
 import { makeImpact } from './impact.js';
@@ -180,6 +183,26 @@ function rivals() {
   }).join('');
   show('rivals'); click('#rl button', b => start(P.RIVALS[+b.dataset.r]));
 }
+let challengePull = null, cancelPull = null, replayDone = null;
+function challengeAim(submit, cancel) {
+  challengePull = submit; cancelPull = cancel;
+  practiceLaunch();
+  $('#rv').textContent = 'Hidden';
+  $('#clk').textContent = '1';
+  $('#practiceQuit').textContent = 'Cancel';
+}
+function watchChallenge({ fight, seat, names }, done) {
+  const other = 1 - seat, a = fight.entries[seat], b = fight.entries[other];
+  replayDone = done;
+  foe = { id: 'exhibition', name: names[other], build: b.type };
+  pts = [0, 0]; round = 1; tune = [{}, {}];
+  AR.use(fight.bowl); setHall(false); setRigs(a.type, b.type);
+  compileRigs();
+  $('#yn').textContent = names[seat]; $('#rv').textContent = names[other];
+  aimUp();
+  $('#big').classList.remove('go2');
+  netFight({ ...fight, seat }, a.launch);
+}
 function practiceLaunch() {
   practice = true; foe = P.RIVALS[0]; round = 1; pts = [0, 0]; AR.use('platform'); setHall(false); setRigs(me.build, foe.build);
   $('#yn').textContent = me.name; $('#rv').textContent = 'Practice'; $('#clk').textContent = 'TRY';
@@ -204,16 +227,18 @@ function pickArena(done) { returnFromArena = done; beforePreview = AR.id; mode =
 click('#venue', () => pickArena(rivals));
 click('#vCancel', () => { AR.use(beforePreview); returnFromArena === rivals ? rivals() : ON.open(); });
 click('#vUse', () => { me.arena = previewId; store(); if (returnFromArena !== rivals) { mode = 'panel'; show('friends'); } returnFromArena(previewId); });
-function start(r) { Garage.begin(); $('#eRe').textContent = ON.inCup() ? 'Back to bracket' : 'Rematch'; AR.use(r.id === 'live' ? r.arena || 'platform' : venue() || homeOf(r));
-  const i = P.RIVALS.indexOf(r);
+function start(r) { Garage.begin(); Highlights.begin(); $('#eRe').textContent = ON.inCup() ? 'Back to bracket' : 'Rematch'; AR.use(r.chapter ? r.arena : r.id === 'live' ? r.arena || 'platform' : venue() || homeOf(r));
+  const i = r.boss ? r.chapter - 1 : P.RIVALS.indexOf(r);
   $('#vFace').hidden = i < 0;
   $('#vFace').style.setProperty('--face', i*25 + '%');
   foe = r; pts = [0, 0]; round = 1; tune = [{ ...S.NEUTRAL }, { ...S.NEUTRAL }]; prev = { ...S.NEUTRAL }; log = null; setHall(false); setRigs(me.build, r.build);
+  compileRigs(); versus(); }
+function compileRigs() {
   // New combinations can bring their own transparent front/back passes.
   // Compile after both rigs exist, with the live arena lights and framebuffer.
   ren.setRenderTarget(bloomOn ? comp.readBuffer : null);
   try { ren.compile(scene, cam); } finally { ren.setRenderTarget(null); }
-  versus(); }
+}
 function versus() { mode = 'vs'; vsT = 0; F = null; rigs.forEach(r => r.reset()); $('#va').textContent = me.top; $('#vb').textContent = foe.top; $('#vc').innerHTML = esc(me.name) + (title() ? `<small>${esc(title())}</small>` : ''); tint(null); $('#vd').textContent = foe.title ? foe.name + ' / ' + foe.title : foe.name; $('#rv').textContent = foe.name; $('#yn').textContent = me.name; show('vs'); audio.music('battle'); audio.crowd(.32); dress.board(me.name, foe.name, 0, 0); dress.cheer(1.1); audio.play('cheer', .6); audio.play('big1', .7); flash = .7; }
 
 /* ---------- scouting and tuning ---------- */
@@ -249,11 +274,11 @@ function scoutPick(best, cur, baseOdds) {
   };
   $('#match').append(button);
 }
-function scoutRun() { const q = { me: me.build, foe: foe.build, prev: { ...prev }, ftune: tune[1], skill: foe.skill, bowl: AR.bowl, power: me.pwAvg ?? .8, straight: .85, pts: [...pts] }, k = JSON.stringify(q); if (k === muKey && muRes) return; muKey = k; muRes = null; matchCard();
+function scoutRun() { const q = { me: me.build, foe: foe.build, prev: { ...prev }, ftune: ON.live() ? S.NEUTRAL : tune[1], skill: foe.skill, bowl: AR.bowl, power: me.pwAvg ?? .8, straight: .85, pts: [...pts] }, k = JSON.stringify(q); if (k === muKey && muRes) return; muKey = k; muRes = null; matchCard();
   const done = r => { if (muKey !== k) return; muRes = r; if (mode !== 'brief') return; tuneUI(); }; try { if (!bench) { bench = new Worker('bench.js', { type: 'module' }); bench.w = {}; bench.onmessage = e => { bench.w[e.data.id]?.(e.data.r); delete bench.w[e.data.id]; }; bench.onerror = () => { bench.bad = true; }; } if (bench.bad) throw 0; const id = ++benchId; bench.w[id] = done; bench.postMessage({ id, scout: q }); } catch { import('./bench.js').then(m => done(m.options({ ...q, n: 16 }))); } }
 function brief() { mode = 'brief';
-  const profile = profiles[foe.id];
-  $('#bio').innerHTML = profile && round === 1 ? `${face(foe)}<div><b>${profile[0]} &middot; ${foe.top}</b>${profile[1]}</div>` : '';
+  const profile = foe.chapter ? [foe.lesson, foe.line] : profiles[foe.id];
+  $('#bio').innerHTML = profile && round === 1 ? `${foe.chapter ? '' : face(foe)}<div><b>${profile[0]} &middot; ${foe.top}</b>${profile[1]}</div>` : '';
   const c = P.scout(me.build, foe.build); scoutRun(); $('#bh').textContent = round === 1 ? `Scouting ${foe.name}` : $('#bh').textContent; if (round === 1) { $('#roundScore').textContent = ''; $('#obs').textContent = ''; $('#did').replaceChildren(); }
   $('#cmp').innerHTML = `<b>${esc(me.name)}</b><span></span><b>${esc(foe.name)}</b>` + P.STAT.map(([n]) => { const a = c.a[n], b = c.b[n]; return `<i class="l"><u style="width:${a}%" class="${a >= b ? 'o' : ''}"></u></i><span>${n}</span><i><u style="width:${b}%" class="${b > a ? 'o' : ''}"></u></i>`; }).join('');
   $('#prts').innerHTML = S.SLOTS.map(s => `<figure><img src="img/${s}-${foe.build[s]}.webp" alt=""><figcaption>${P.PART[s][foe.build[s]].n}</figcaption></figure>`).join(''); $('#exp').textContent = c.expect; tuneUI(); $('#bgo').textContent = round === 1 ? 'To the launch' : `Launch round ${round}`; $('#brief .p').scrollTop = 0; show('brief'); }
@@ -267,7 +292,7 @@ function drawPts() {
     score.setAttribute('aria-label', `${pts[i]} points`);
   }
 }
-function aimUp() { pull = 0; gunT = 9; if (!practice) bigText('Round ' + round, round > 1 ? `${pts[0]} to ${pts[1]}` : 'First to 3'); mode = 'aim'; F = null; rigs.forEach(r => r.reset()); drawPts(); hudV[0].length = hudV[1].length = 0; $('#f0').textContent = $('#f1').textContent = ''; pop.visible = false; [0, 1].forEach(i => { $('#s' + i).style.transform = 'scaleX(1)'; $('#g' + i).style.transform = 'scaleX(1)'; $('#c' + i).style.transform = 'scaleX(0)'; }); $('#clk').textContent = practice ? 'TRY' : 'R' + round; $('#rt').textContent = practice || (me.rips || 0) < 3 ? 'Flick straight down' : 'Flick down'; $('#practiceQuit').hidden = !practice; $('#knob').style.transform = ''; aimTxt(); show('hud', 'aim'); $('#rot').style.opacity = !practice && innerHeight > innerWidth && round === 1 ? 1 : 0; rip.aim(practice || (me.rips || 0) < 3); }
+function aimUp() { pull = 0; gunT = 9; if (!practice) bigText('Round ' + round, round > 1 ? `${pts[0]} to ${pts[1]}` : 'First to 3'); mode = 'aim'; F = null; rigs.forEach(r => r.reset()); drawPts(); hudV[0].length = hudV[1].length = 0; $('#f0').textContent = $('#f1').textContent = ''; pop.visible = false; [0, 1].forEach(i => { $('#s' + i).style.transform = 'scaleX(1)'; $('#g' + i).style.transform = 'scaleX(1)'; $('#c' + i).style.transform = 'scaleX(0)'; }); $('#clk').textContent = practice ? 'TRY' : 'R' + round; $('#rt').textContent = practice || (me.rips || 0) < 3 ? 'Flick straight down' : 'Flick down'; $('#practiceQuit').hidden = !practice; $('#practiceQuit').textContent = 'Exit practice'; $('#knob').style.transform = ''; aimTxt(); show('hud', 'aim'); $('#rot').style.opacity = !practice && innerHeight > innerWidth && round === 1 ? 1 : 0; rip.aim(practice || (me.rips || 0) < 3); }
 const aimTxt = () => { $('#tx').textContent = aim.tilt < .3 ? 'Flat: wide orbit, more stamina' : aim.tilt < .65 ? 'Angled: early contact' : 'Steep: straight for the middle'; $('#px').textContent = Math.abs(aim.pos) < .2 ? 'Opposite your rival' : aim.pos < 0 ? 'From the left' : 'From the right'; };
 $('#pos').oninput = e => { aim.pos = e.target.value / 100; aimTxt(); }; $('#tilt').oninput = e => { aim.tilt = e.target.value / 100; aimTxt(); };
 { const pad = $('#rip'), kn = $('#knob'); let s = null; const end = () => { if (!s) return; const q = s; s = null; const d = q.y - q.y0, dt = Math.max(30, q.t - q.t0); if (d < 45) { pull = 0; kn.style.transform = ''; $('#rt').textContent = 'Pull all the way down'; return; } const l = rip.result(); if (!practice && l.power > .8 && l.straight > .7) { me.rips = (me.rips || 0) + 1; store(); } launch(l); };
@@ -288,10 +313,19 @@ function practiceReport(l) {
   $('#practiceGrade').textContent = grade; $('#practiceStats').textContent = `Power ${power}% · Straight ${straight}%`; $('#practiceTip').textContent = tip;
   pull = 0; gunT = 9; mode = 'aim'; show('practiceResult');
 }
-function launch(l) { const mine = { ...l, pos: aim.pos, tilt: aim.tilt }; if (practice) return practiceReport(l); if (ON.live()) { mode = 'wait'; pull = 1; gunT = 9; audio.play('rip', .7); vib(20); show('hud'); return ON.rip(mine, round, tune[0]); } hist = []; seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0; const R = S.mulberry(seed ^ 77), rivalLaunch = S.cpuLaunch(R, foe.skill); F = S.createFight([{ type: me.build, tune: tune[0], launch: mine }, { type: foe.build, tune: tune[1], launch: rivalLaunch }], seed, AR.bowl); F.launch = mine; F.rivalLaunch = rivalLaunch; go(l); }
-click('#practiceRetry', () => aimUp()); click('#practiceExit', () => rivals()); click('#practiceQuit', () => rivals());
+function launch(l) { const mine = { ...l, pos: aim.pos, tilt: aim.tilt }; if (challengePull) {
+    const send = challengePull;
+    challengePull = cancelPull = null; practice = false;
+    return send(mine);
+  }
+  if (practice) return practiceReport(l); if (ON.live()) { mode = 'wait'; pull = 1; gunT = 9; audio.play('rip', .7); vib(20); show('hud'); return ON.rip(mine, round, tune[0]); } hist = []; seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0; const R = S.mulberry(seed ^ 77), rivalLaunch = S.cpuLaunch(R, foe.skill); F = S.createFight([{ type: me.build, tune: tune[0], launch: mine }, { type: foe.build, tune: tune[1], launch: rivalLaunch }], seed, AR.bowl); F.launch = mine; F.rivalLaunch = rivalLaunch; go(l); }
+click('#practiceRetry', () => aimUp()); click('#practiceExit', () => rivals()); click('#practiceQuit', () => {
+  if (!cancelPull) return rivals();
+  const cancel = cancelPull;
+  challengePull = cancelPull = null; practice = false; mode = 'panel'; show('friends'); cancel();
+});
 // a live round: the server sent seed, both launches and the whole track. Your top is always index 0 here.
-function netFight(m, mine) { hist = []; seed = m.seed; const a = m.entries[m.seat], b = m.entries[1 - m.seat]; tune[1] = { ...b.tune }; F = S.createFight([{ type: me.build, tune: a.tune, launch: mine }, { type: foe.build, tune: b.tune, launch: b.launch }], m.seed, AR.bowl); F.net = { m, flip: m.seat === 1, ev: 0 }; F.launch = mine; F.rivalLaunch = b.launch; netStep(F, 0); go(mine); }
+function netFight(m, mine) { hist = []; seed = m.seed; const a = m.entries[m.seat], b = m.entries[1 - m.seat]; tune[1] = { ...b.tune }; F = S.createFight([{ type: a.type || me.build, tune: a.tune, launch: mine }, { type: foe.build, tune: b.tune, launch: b.launch }], m.seed, AR.bowl); F.net = { m, flip: m.seat === 1, ev: 0 }; F.launch = mine; F.rivalLaunch = b.launch; netStep(F, 0); go(mine); }
 // play the server's track: interpolate the frames, add its events on time, end with its final state. Seat 1 sees the bowl turned half a circle.
 const FLIPK = new Set(['x', 'z', 'vx', 'vz']), flipEv = e => { const o = { ...e }; for (const k of ['x', 'z', 'nx', 'nz', 'vx', 'vz']) if (typeof o[k] === 'number') o[k] = -o[k]; for (const k of ['i', 'by']) if (o[k] === 0 || o[k] === 1) o[k] = 1 - o[k]; return o; };
 function netStep(F, g) { const N = F.net, m = N.m, T = Math.min(F.t + g, m.dur), tr = m.track, D = m.DYN.length, Wd = D + m.FLAG.length, k = T / m.dt, i0 = Math.min(Math.floor(k), tr.length - 1), i1 = Math.min(i0 + 1, tr.length - 1), q = cl(k - Math.floor(k)); F.t = T;
@@ -299,7 +333,7 @@ function netStep(F, g) { const N = F.net, m = N.m, T = Math.min(F.t + g, m.dur),
   while (N.ev < m.events.length && m.events[N.ev].t <= T) F.events.push(N.flip ? flipEv(m.events[N.ev++]) : m.events[N.ev++]);
   if (hist.length > 420) hist.shift(); hist.push({ t: F.t, s: F.tops.map(snap) });
   if (T >= m.dur) { F.tops.forEach((s, j) => { const e = m.end[N.flip ? 1 - j : j]; for (const key in e) if (key !== 'i' && key !== 'team') s[key] = N.flip && FLIPK.has(key) ? -e[key] : e[key]; s.px = s.rx = s.x; s.pz = s.rz = s.z; }); F.winner = m.winner === null ? null : N.flip ? 1 - m.winner : m.winner; F.cause = m.cause; F.over = true; } }
-function go(l) { me.pwAvg = (me.pwAvg ?? .8) * .7 + l.power * .3; mode = 'fight'; gunT = 0; pull = 1; shake = .22; fovK = 1; acc = evi = 0; ts = 1; stop = slow = endT = 0; zoom = .8; log = { hits: [0, 0], big: [0, 0] }; $('#rt').textContent = ''; show('hud'); audio.play('rip', 1); vib(30); slow = rip.go(F, l); $('#rot').style.opacity = 0; }
+function go(l) { if (!replayDone) me.pwAvg = (me.pwAvg ?? .8) * .7 + l.power * .3; mode = 'fight'; gunT = 0; pull = 1; shake = .22; fovK = 1; acc = evi = 0; ts = 1; stop = slow = endT = 0; zoom = .8; log = { hits: [0, 0], big: [0, 0] }; $('#rt').textContent = ''; show('hud'); audio.play('rip', 1); vib(30); slow = rip.go(F, l); $('#rot').style.opacity = 0; }
 
 /* ---------- fight events ---------- */
 // scratches the hits leave on the bowl, recycled so they never pile up
@@ -331,20 +365,36 @@ function onEvent(e) { const y = K.BOWL(Math.hypot(e.x, e.z)), pan = cl(e.x / 6, 
   else if (e.k === 'spinout') { say('SPIN OUT!', e.x, y + 1.9, e.z, 1.2, '#a9e9e0', true); audio.hit(.8, pan); cheerWin(e.i); slow = .6; zoom = .8; } }
 const lossWhy = { burst: 'A burst gives them 2 points. A tight clamp adds 16% burst guard.', ringout: 'A ring out gives them 2 points. Defense keeps you in the bowl; a loose clamp adds 5%.', spinout: 'Every hit and the floor cost spin. Outside weight or a round tip spins longer.' };
 const causeTxt = { spinout: ['You out-spun them.', 'You ran out of spin first.'], ringout: ['Clean knockout over the rim.', 'You were knocked over the rim.'], burst: ['Their top came apart.', 'Your top burst open.'] };
-function finish() { dress.board(me.name, foe.name, Math.min(3, pts[0] + (F.winner === 0 ? S.POINTS[F.cause] : 0)), Math.min(3, pts[1] + (F.winner === 1 ? S.POINTS[F.cause] : 0))); $('#did').innerHTML = P.report(F.tops[0]).map(([s, a, n, t]) => `<li><img src="img/${s}-${a}.webp" alt=""><span><b>${n}</b>${t}</span></li>`).join(''); const w = F.winner, p = S.POINTS[F.cause], won = w === 0; pts[w] = Math.min(3, pts[w] + p); drawPts(); const L = F.launch, h = Math.round(F.tops[0].hp * 100), obs = [causeTxt[F.cause][won ? 0 : 1], `You won ${log.hits[0]} of ${log.hits[0] + log.hits[1]} clashes.`, `Your top has ${Math.max(0, h)}% of its hold left.`]; if (!won) obs.push(lossWhy[F.cause]); obs.push(`Pull power: ${Math.round(L.power * 100)}% vs ${Math.round(F.rivalLaunch.power * 100)}%.`); if (!won && L.straight < .55) obs.push('Your pull was crooked, so you started with a wobble.'); else if (!won && L.power < .6) obs.push('A faster pull gives you more spin at the start.');
-  Garage.round(won, F.cause);
-  audio.play(won ? 'win' : 'lose', .8); if (pts[w] < 3) { round++; const k = P.TUNE[Math.random() * 3 | 0].k; if (Math.random() < .3 + foe.skill * .6) tune[1] = { ...tune[1], [k]: (Math.random() * 3 | 0) - 1 }; prev = { ...tune[0] }; $('#bh').textContent = `${won ? 'Your' : foe.name + "'s"} round, +${p}`; brief(); $('#roundScore').textContent = `${me.name} ${pts[0]} – ${pts[1]} ${foe.name}`; $('#obs').textContent = obs.join(' '); return; }
+function finish() {
+  if (replayDone) {
+    const done = replayDone; replayDone = null;
+    audio.spin(0, 0); audio.spin(1, 0); audio.music('menu');
+    done(); return;
+  }
+  dress.board(me.name, foe.name, Math.min(3, pts[0] + (F.winner === 0 ? S.POINTS[F.cause] : 0)), Math.min(3, pts[1] + (F.winner === 1 ? S.POINTS[F.cause] : 0))); $('#did').innerHTML = P.report(F.tops[0]).map(([s, a, n, t]) => `<li><img src="img/${s}-${a}.webp" alt=""><span><b>${n}</b>${t}</span></li>`).join(''); const w = F.winner, p = S.POINTS[F.cause], won = w === 0; pts[w] = Math.min(3, pts[w] + p); drawPts(); const L = F.launch, h = Math.round(F.tops[0].hp * 100), obs = [causeTxt[F.cause][won ? 0 : 1], `You won ${log.hits[0]} of ${log.hits[0] + log.hits[1]} clashes.`, `Your top has ${Math.max(0, h)}% of its hold left.`]; if (!won) obs.push(lossWhy[F.cause]); obs.push(`Pull power: ${Math.round(L.power * 100)}% vs ${Math.round(F.rivalLaunch.power * 100)}%.`); if (!won && L.straight < .55) obs.push('Your pull was crooked, so you started with a wobble.'); else if (!won && L.power < .6) obs.push('A faster pull gives you more spin at the start.');
+  Garage.round(won, F.cause); Highlights.score(pts);
+  audio.play(won ? 'win' : 'lose', .8); if (pts[w] < 3) { round++; const rng = S.mulberry(seed ^ 907); if (!ON.live() && rng() < .3 + foe.skill * .6) { const k = P.TUNE[rng() * 3 | 0].k; tune[1] = { ...tune[1], [k]: (rng() * 3 | 0) - 1 }; } prev = { ...tune[0] }; $('#bh').textContent = `${won ? 'Your' : foe.name + "'s"} round, +${p}`; brief(); $('#roundScore').textContent = `${me.name} ${pts[0]} – ${pts[1]} ${foe.name}`; $('#obs').textContent = obs.join(' '); return; }
+  Highlights.save(me, foe, AR.id, F, hist, pts, snap);
+  const prize = won && Story.prize(me, foe);
   mode = 'end'; Garage.complete(me, won, F); R.end(won, obs[0]);
-  if (won && foe.id !== 'live' && me.riv[foe.id]?.w === 1 && homeOf(foe) !== 'platform')
+  if (prize) $('#es').textContent += ' ' + prize;
+  if (won && !foe.chapter && foe.id !== 'live' && me.riv[foe.id]?.w === 1 && homeOf(foe) !== 'platform')
     $('#es').textContent += ' Arena unlocked: ' + ARENAS[homeOf(foe)].name + '.'; }
 click('#eRe', () => ON.live() ? ON.again() : start(foe)); click('#eHm', () => { ON.leave(); home(); });
-const RC = { fresh: FRESH, get me() { return me; }, store, level, have, S, get foe() { return foe; }, get pts() { return pts; }, get F() { return F; }, get rigs() { return rigs; }, get show3() { return show3; }, get mode() { return mode; }, get clock() { return clock; }, hall, sparks, audio, dress, stage, setHall, show, start, shop, bars, vib, strike, tint, wore, setMode: m => { mode = m; }, restage: () => stage(draft ? { ...me.build, [sel]: draft } : me.build), refit: () => { const r = rigs[0]; if (r && r.key !== JSON.stringify(me.build)) { const n = new Rig(me.build); n.a = r.a; r.drop(); rigs[0] = n; } }, fx: o => { if (o.flash) flash = Math.max(flash, o.flash); if (o.shake) shake = Math.max(shake, o.shake); }, light: (x, y, z, i) => { hitL.position.set(x, y, z); hitI = Math.max(hitI, i); }, ring: ringAt, home, top0, demo: it => R.demo(it), lock: k => LK.open(k), rivals, pickArena, netFight, get round() { return round; },
+function highlight(clip, done) {
+  AR.use(clip.arena); setHall(false); setRigs(...clip.builds); compileRigs();
+  foe = { name: clip.names[1], build: clip.builds[1] };
+  F = clip.result; hist = clip.frames;
+  replayDone = () => { fin.clearCaption(); F = null; setRigs(me.build); done(); };
+  replay();
+}
+const RC = { highlight, challengeAim, watchChallenge, fresh: FRESH, get me() { return me; }, store, level, have, S, get foe() { return foe; }, get pts() { return pts; }, get F() { return F; }, get rigs() { return rigs; }, get show3() { return show3; }, get mode() { return mode; }, get clock() { return clock; }, get bowl() { return AR.bowl; }, get tune() { return tune; }, hall, sparks, audio, dress, stage, setHall, show, start, shop, bars, vib, strike, tint, wore, setMode: m => { mode = m; }, restage: () => stage(draft ? { ...me.build, [sel]: draft } : me.build), refit: () => { const r = rigs[0]; if (r && r.key !== JSON.stringify(me.build)) { const n = new Rig(me.build); n.a = r.a; r.drop(); rigs[0] = n; } }, fx: o => { if (o.flash) flash = Math.max(flash, o.flash); if (o.shake) shake = Math.max(shake, o.shake); }, light: (x, y, z, i) => { hitL.position.set(x, y, z); hitI = Math.max(hitI, i); }, ring: ringAt, home, top0, demo: it => R.demo(it), lock: k => LK.open(k), rivals, pickArena, netFight, get round() { return round; },
   startLive: (r, p, n) => { start(r); if (p) { pts = [...p]; round = n || 1; } },
   forfeit: (p, n, over, quiet) => { pts = [...p]; round = n; F = null; drawPts(); if (over) { mode = 'end'; Garage.complete(me, pts[0] >= 3, null); R.end(pts[0] >= 3, `${foe.name} left the match.`); } else if (!quiet || mode === 'wait' || mode === 'aim') brief(); } };
-Garage.init(RC); R.init(RC); LK.init(RC); ON.init(RC); $('.fitRow').append($('#fins')); booted = true; wore();
+Builder.init(RC); Story.init(RC); Garage.init(RC); R.init(RC); LK.init(RC); ON.init(RC); $('.fitRow').append($('#fins')); booted = true; wore();
 
 /* ---------- workshop ---------- */
-let draft = null; function shop(s, a) { mode = 'shop'; setHall(true); if (s) sel = s; draft = s && a && a !== me.build[s] ? a : null; setView(s ? 'part' : 'whole'); stage(draft ? { ...me.build, [sel]: draft } : me.build, true); audio.music('menu'); audio.crowd(0); top0(); drawShop(); R.fins(); show('shop'); if (!s) setTimeout(() => { if (mode === 'shop' && view === 'whole') setView('part'); }, 1500); }
+let draft = null, afterFit = null; function shop(s, a, after) { mode = 'shop'; afterFit = after || null; setHall(true); if (s) sel = s; draft = s && a && a !== me.build[s] ? a : null; setView(s ? 'part' : 'whole'); stage(draft ? { ...me.build, [sel]: draft } : me.build, true); audio.music('menu'); audio.crowd(0); top0(); drawShop(); R.fins(); show('shop'); if (!s) setTimeout(() => { if (mode === 'shop' && view === 'whole') setView('part'); }, 1500); }
 let view = 'part', bench = null, benchId = 0, benchFor = {}; const setView = v => { view = v; hall.holo(v === 'part' ? 1 : 0); $('#vw').textContent = v === 'part' ? 'Whole top' : 'This part'; };
 click('#vw', () => setView(view === 'part' ? 'whole' : 'part'));
 function shopStats(build) {
@@ -360,7 +410,7 @@ function drawShop() { $('#tn').value = me.top; $('#slots').innerHTML = S.SLOTS.m
 // measured on the test bench: real fights against all five rivals, fitted build versus the part on show
 function measured(b, cb) { const k = JSON.stringify(b); if (benchFor[k]) return cb(benchFor[k]); const done = r => { benchFor[k] = r; cb(r); }; try { if (!bench) { bench = new Worker('bench.js', { type: 'module' }); bench.w = {}; bench.onmessage = e => { bench.w[e.data.id]?.(e.data.r); delete bench.w[e.data.id]; }; bench.onerror = () => { bench.bad = true; }; } if (bench.bad) throw 0; const id = ++benchId; bench.w[id] = done; bench.postMessage({ id, build: b }); setTimeout(() => { if (bench.w[id]) import('./bench.js').then(m => done(m.measure(b, 6))); }, 6000); } catch { import('./bench.js').then(m => done(m.measure(b, 6))); } }
 function runBench(cur) { const now = me.build, nb = { ...now, [sel]: cur }, key = JSON.stringify(nb), el = $('#bench'); el.dataset.k = key; const rows = [['Wins', 'win', '%'], ['Hit power', 'hit', ''], ['KO dealt', 'ko', '%'], ['KO taken', 'out', '%', 1]], draw = (a, b) => { if (el.dataset.k !== key) return; el.innerHTML = rows.map(([n, k, u, bad]) => { const v = b ? b[k] : a?.[k], d = b && a ? Math.round(b[k]) - Math.round(a[k]) : 0; return `<div><b>${v === undefined ? '...' : Math.round(v) + u}</b><span>${n}</span>${d ? `<em class="${(d > 0) !== !!bad ? 'up' : 'dn'}">${d > 0 ? '+' : ''}${d}${u}</em>` : ''}</div>`; }).join(''); }; draw(); measured(now, a => { if (key === JSON.stringify(now)) return draw(a); if (el.dataset.k === key) measured(nb, b => draw(a, b)); }); }
-click('#fit', () => { const own = have(sel, draft); if (!own) { me.scrap -= CRAFT; me.owned[sel].push(draft); } me.build = { ...me.build, [sel]: draft }; draft = null; store(); setView('join'); hall.work(); vib(20); setTimeout(() => { if (mode !== 'shop') return; audio.play('lock', 1); audio.play('weld', .9); shake = .2; for (let i = 0; i < 6; i++) setTimeout(() => { hall.spark.intensity = 110; const a = Math.random() * 6.28; sparks.userData.emit(Math.cos(a) * .9, -.1, Math.sin(a) * .9, 14, a); }, i * 110); }, 420); setTimeout(() => { if (mode === 'shop' && view === 'join') setView('whole'); }, 2200); top0(); drawShop(); });
+click('#fit', () => { const own = have(sel, draft), follow = afterFit; afterFit = null; if (!own) { me.scrap -= CRAFT; me.owned[sel].push(draft); } me.build = { ...me.build, [sel]: draft }; draft = null; afterFit = null; store(); setView('join'); hall.work(); vib(20); setTimeout(() => { if (mode !== 'shop') return; audio.play('lock', 1); audio.play('weld', .9); shake = .2; for (let i = 0; i < 6; i++) setTimeout(() => { hall.spark.intensity = 110; const a = Math.random() * 6.28; sparks.userData.emit(Math.cos(a) * .9, -.1, Math.sin(a) * .9, 14, a); }, i * 110); }, 420); setTimeout(() => { if (mode === 'shop' && view === 'join') setView('whole'); }, 2200); if (follow === 'rematch' && !ON.live()) { const fitted = me.build, rival = foe; setTimeout(() => { if (mode === 'shop' && me.build === fitted && !draft && foe === rival) start(rival); }, 2350); } top0(); drawShop(); });
 $('#tn').onchange = e => { me.top = e.target.value.trim().slice(0, 16) || me.top; e.target.value = me.top; store(); };
 
 /* ---------- leaderboard and settings ---------- */

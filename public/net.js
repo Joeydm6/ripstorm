@@ -19,10 +19,13 @@ export const createTournament = size => call('/tournament', { size });
 export const joinTournament = id => call(`/tournament/${id}/join`, {});
 export const startTournament = id => call(`/tournament/${id}/start`, {});
 export const tournament = id => call(`/tournament/${id}`);
+export const watch = (id, round, slot) => call(`/tournament/${id}/watch/${round}/${slot}`);
 export const tournamentRoom = id => call(`/tournament/${id}/room`, {});
 
 // Capture the owner and a snapshot together. Never retry a save under another account.
 export const pull = () => call('/save');
+export const challenge = (id, body) => call('/challenge' + (id ? '/' + id : ''), body);
+export const seasons = () => call('/seasons');
 export const rivalries = () => call('/rivals');
 let saveT = 0, last = null, sending = false;
 export function push(me, now) {

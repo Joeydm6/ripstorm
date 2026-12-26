@@ -10,7 +10,7 @@ export const XPL = 250; // xp per level, matches level() in game.js
 export const FIN = [[2, 'Arc', '#2f8cff'], [3, 'Volt', '#f5e90a'], [4, 'Seaglass', '#3dffc8'], [5, 'Crimson', '#ff2d4b'], [6, 'Frost', '#e4f9ff'], [7, 'Lime', '#9dff2e'], [8, 'Cobalt', '#2a5bff'], [9, 'Ion', '#18e0ff'], [10, 'Signal', '#ff6a1a'], [11, 'Halogen', '#fff3b0'], [12, 'Chrome', '#ffffff']].map(([lv, n, c]) => ({ lv, n, c }));
 const LVSCRAP = 50; // past the last finish a level gives scrap
 
-let c = null, E = null, X = null, crateG = null, beam = null; // crate group and its light beam, found in the hall
+let c = null, E = null, X = null, crateG = null, beam = null, coachId = 0; // crate group and its light beam, found in the hall
 export function init(ctx) {
   c = ctx; crateG = c.hall.scene.children.find(o => o.userData && o.userData.core); beam = c.hall.scene.children.find(o => o.material?.uniforms?.a && o.position.y === 6)?.material.uniforms.a || null;
   const me = c.me; me.crates ||= 0; pf(); P.FAM.forEach(a => { new Image().src = `img/slagring-${a}.webp`; }); // the unlock card shows these if (!me.lb) { const s = standing(me); me.lb = { p: s.p, r: s.r }; }
@@ -22,7 +22,7 @@ export function init(ctx) {
   x.onclick = e => { if (e.target.closest('button')) return; tapCrate(); };
   $('#end').addEventListener('click', e => { if (E && E.phase === 'beat' && !e.target.closest('button')) E.t = Math.max(E.t, E.beat - .02); });
   const fins = document.createElement('div'); fins.id = 'fins'; $('#shop .scrl').append(fins);
-  btn('#eNx', () => E?.next && c.start(E.next)); btn('#xOn', () => X?.view === 'look' && (X.part || X.fin || X.lv) ? partCard() : leave()); btn('#xFit', () => { if (X.view === 'look') return wear(); const p = X.part; unhide(); c.shop(p[0], p[1]); });
+  btn('#eNx', () => E?.next && c.start(E.next)); btn('#xOn', () => X?.view === 'look' && (X.part || X.fin || X.lv) ? partCard() : leave()); btn('#xFit', () => { if (X.view === 'look') return wear(); const p = X.part; unhide(); c.shop(p[0], p[1], E?.won && c.foe.id !== 'live' ? 'rematch' : null); });
 }
 const btn = (s, f) => { $(s).onclick = e => { e.stopPropagation(); c.audio.init(); c.audio.play('tick', .8); f(); }; };
 
@@ -62,8 +62,8 @@ export function end(won, why) {
   else { me.l++; v.l++; me.streak = 0; }
   const look = won ? L.roll(me) : null; me.xp += gain; me.scrap += scrap; const lv1 = c.level(); let fin = null, bonus = 0;
   if (lv1 > lv0) { fin = FIN.find(f => f.lv === lv1) || null; if (fin) { fin = { ...fin, on: !me.build.fin || FIN.some(f => f.c === me.build.fin) }; if (fin.on) me.build = { ...me.build, fin: fin.c }; } else { bonus = LVSCRAP; me.scrap += bonus; } }
-  const open = k => !k || !!me.riv[P.RIVALS[k - 1].id]?.w, live = foe.id === 'live', unl = !live && won && v.w === 1 && P.RIVALS[i + 1] ? P.RIVALS[i + 1] : null;
-  const next = won && !live ? unl || P.RIVALS.find((r, k) => r !== foe && open(k) && !me.riv[r.id]?.w) || null : null, st1 = standing(me); c.store();
+  const open = k => !k || !!me.riv[P.RIVALS[k - 1].id]?.w, live = foe.id === 'live', unl = !foe.chapter && !live && won && v.w === 1 && P.RIVALS[i + 1] ? P.RIVALS[i + 1] : null;
+  const next = foe.chapter ? (won ? foe.next : null) : won && !live ? unl || P.RIVALS.find((r, k) => r !== foe && open(k) && !me.riv[r.id]?.w) || null : null, st1 = standing(me); c.store();
   E = { won, part, look, scrap, gain, xp0, lv0, lv1, fin, bonus, unl, next, st0, st1, t: 0, ht: 0, phase: 'beat', crate: !!(look || part || lv1 > lv0), a0: null, xpGo: 0 };
   E.beat = (won ? 2.3 : 1.5) + (lv1 > lv0 ? .5 : 0);
   const e = $('#end'); e.className = 'scr beat' + (won ? ' won' : ''); $('#et').textContent = won ? 'Victory' : 'Defeat'; $('#et').className = won ? 'won' : '';
@@ -73,9 +73,31 @@ export function end(won, why) {
     + `<div class="xpw"><span>Level <b id="xlv">${x.lv}</b></span><em>+${gain} XP</em><i class="xpb big"><u id="xb" style="width:${x.k * 100}%"></u></i><small id="xto">${x.left} to level ${x.lv + 1}</small></div>`
     + `<div class="chips"><div><b>+${scrap + bonus}</b>Scrap</div><div class="${up ? 'up' : ''}"><b>${up ? `${st0.r}<i>&#9656;</i>${st1.r}` : '#' + st1.r}</b>${passed.length ? `Passed ${esc(passed.join(', '))}` : up || st1.p === st0.p ? 'Rank' : `${st1.p > st0.p ? '+' : '-'}${Math.abs(st1.p - st0.p)} points`}</div></div>`;
   const ac = $('#end .ac'), nx = $('#eNx'), re = $('#eRe'), sh = $('#eShop'); ac.classList.toggle('n4', !!next); nx.hidden = !next; if (next) nx.textContent = `Next: ${next.name}`; re.className = next ? 'alt' : 'go';
-  sh.textContent = part ? 'Fit it now' : 'Workshop'; sh.onclick = e => { e.stopPropagation(); c.audio.play('tick'); if (part && c.me.build[part[0]] !== part[1]) c.shop(part[0], part[1]); else c.shop(); };
+  sh.textContent = part ? 'Fit it now' : 'Workshop'; sh.onclick = e => { e.stopPropagation(); c.audio.play('tick'); if (part && c.me.build[part[0]] !== part[1]) c.shop(part[0], part[1], live ? null : 'rematch'); else c.shop(); };
   c.show('end');
+  if (!won && !live && c.F) coachLoss(E, c.F.cause);
   if (won) { c.audio.crowd(.42); c.dress.cheer(1.3); c.audio.play('cheer', 1); c.fx({ flash: .6 }); }
+}
+
+// The recommendation compares the fitted build with one changed part. The worker
+// receives a fixed query, so the two odds use exactly the same simulated fights.
+function coachLoss(end, cause) {
+  const id = ++coachId, F = c.F, q = { me: { ...c.me.build }, foe: c.foe.build, tune: c.tune?.[0] || {}, ftune: c.tune?.[1] || {}, skill: c.foe.skill, power: F.launch?.power || .8, straight: F.launch?.straight || .85, pts: [0, 0], bowl: c.bowl, cause, n: 16 };
+  try {
+    const worker = new Worker('bench.js', { type: 'module' });
+    worker.onmessage = e => { worker.terminate(); if (id !== coachId || E !== end || c.mode !== 'end') return; showCoach(e.data.r); };
+    worker.onerror = () => worker.terminate();
+    worker.postMessage({ id, coach: q });
+  } catch { }
+}
+function showCoach({ base, best }) {
+  if (!best) return;
+  const p = P.PART[best.slot][best.family], from = Math.round(base.match * 100), to = Math.round(best.result.match * 100), owned = c.have(best.slot, best.family), candidate = { ...c.me.build, [best.slot]: best.family };
+  const downside = P.uiStats(candidate).map(([name, value], i) => ({ name, value: value - P.uiStats(c.me.build)[i][1] })).filter(x => x.value < 0).sort((a, b) => a.value - b.value)[0];
+  const card = document.createElement('div'); card.className = 'np coach';
+  card.innerHTML = `<figure><img src="img/${best.slot}-${best.family}.webp" alt=""></figure><span><small>Try against ${esc(c.foe.name)}</small><b>${esc(p.n)}</b><em>${from}% → ${to}% match chance</em><p>${esc(p.t)}${downside ? ` Gives up ${Math.abs(downside.value)} ${esc(downside.name).toLowerCase()}.` : ''}</p></span><button class="alt">${owned ? 'Test it' : 'Inspect it'}</button>`;
+  card.querySelector('button').onclick = e => { e.stopPropagation(); c.audio.play('tick', .8); c.shop(best.slot, best.family, 'rematch'); };
+  $('#rw').append(card);
 }
 // the end screen after the crate, or straight after the beat: everything you can do next
 function full() { if (!E) return; E.phase = 'full'; const e = $('#end'); e.classList.remove('beat'); e.classList.add('full'); c.show('end');

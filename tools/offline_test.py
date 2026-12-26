@@ -23,7 +23,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
         page.set_default_timeout(45000)
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
-        page.add_init_script('window.__hold=1;window.__skip=true;crypto.getRandomValues=a=>(a[0]=42,a)')
+        page.add_init_script('window.__hold=1;window.__skip=true;crypto.getRandomValues=a=>(a[0]=3,a)')
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.wait_for_function('window.__g')
         click = page.click
@@ -64,10 +64,18 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
         assert js('__g.me.garage.tops[0].badge') == 2
         click('#garage .back')
         click('#gCpu')
-        click('#rl button:first-child')
+        click('#storyOpen')
+        shot('story')
+        assert page.locator('#storyMap button:disabled').count() == 4
+        assert page.locator('#storyFights button:disabled').count() == 3
+        js('for(let i=0;i<3;i++) __g.me.riv["story"+i]={w:1,l:0}')
+        click('#storyBack')
+        click('#storyOpen')
+        click('[data-stage="3"]')
         js('for(let i=0;i<70;i++)__g.frame(.05)')
         page.wait_for_selector('#applyScout')
         click('#applyScout')
+        shot('boss')
         for n in range(5):
             click('#bgo')
             assert not page.is_visible('#practiceQuit')
@@ -80,6 +88,30 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=root / 'pu
                 break
         assert js('__g.me.w + __g.me.l') == 1
         shot('result')
+        assert js('__g.me.extraSlots') == 1
+        assert page.text_content('#eNx') == 'Next: Kit'
+        js('__g.home()')
+        click('#garageOpen')
+        click('#clips summary')
+        click('#clips button:first-of-type')
+        assert js('__g.mode') == 'replay'
+        shot('highlight')
+        js("for(let i=0;i<500 && __g.mode==='replay';i++)__g.frame(.05)")
+        assert js('__g.me.w') == 1
+        assert page.is_visible('#garage.on')
+        if page.locator('#clips button').count() > 1:
+            click('#clips button:last-of-type')
+            shot('record')
+            js("for(let i=0;i<500 && __g.mode==='replay';i++)__g.frame(.05)")
+            page.wait_for_function("document.querySelector('#clips button:last-of-type').textContent !== 'Make clip'")
+            assert page.inner_text('#clips button:last-of-type') in ('Download','Share clip')
+
+        assert js('__g.me.riv.story3.w') == 1
+        js('for(let i=4;i<20;i++) __g.me.riv["story"+i]={w:1,l:0};__g.home()')
+        click('#gCpu')
+        click('#storyOpen')
+        assert page.inner_text('#storyTitle') == 'Storm League'
+        shot('league')
         assert not errors, errors
         assert js('__g.me.garage.tops[0].record.matches') == 1
         assert js('__g.me.garage.tops[1].record.matches || 0') == 0

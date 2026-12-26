@@ -51,7 +51,7 @@ export function init(ctx) {
   mini = document.createElement('div'); mini.id = 'builderMini'; mini.setAttribute('aria-hidden', 'true'); document.body.append(mini);
   setting.onclick = () => open(); editor.querySelectorAll('.builderClose').forEach(button => button.onclick = close);
   editor.addEventListener('click', e => { const button = e.target.closest('[data-k]'); if (button) save({ [button.dataset.k]: +button.dataset.v }); });
-  const show = () => { const mode = ['shop', 'aim', 'end'].find(id => $('#' + id)?.classList.contains('on')); mini.dataset.mode = mode || ''; };
+  const show = () => { const mode = ['shop', 'aim', 'end'].find(id => $('#' + id)?.classList.contains('on')); if (mode && mode !== mini.dataset.mode) draw(); mini.dataset.mode = mode || ''; };
   const watch = new MutationObserver(show);
   ['shop', 'aim', 'end'].forEach(id => watch.observe($('#' + id), { attributes: true, attributeFilter: ['class'] }));
   draw(); show();

@@ -27,3 +27,33 @@
 #records article strong{font:900 26px/1 var(--D);color:var(--volt);text-align:right}
 #records article p{grid-column:1/-1;font-size:14px;color:var(--mist)}
 #records .alt{background:var(--deep);font-size:14px;padding:4px 10px}
+#storyMap,.rivalModes{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.rivalModes{grid-template-columns:1fr 1fr}
+.rivalModes .alt{font-size:15px;padding:0 10px}
+#storyMap button{background:var(--sea);font:900 26px/1 var(--D)}
+#storyMap button[aria-pressed=true]{color:var(--on);background:var(--volt)}
+#storyPlace{font:900 30px/1 var(--D);color:var(--teal)}
+#storyFights{display:grid;gap:6px}
+#storyFights button{display:grid;grid-template-columns:54px 1fr auto;align-items:center;text-align:left;background:var(--sea);padding:6px 12px 6px 6px;gap:10px;font-size:14px;color:var(--mist)}
+#storyFights img{width:54px}
+#storyFights b{display:block;color:var(--ink);font:900 26px/1 var(--D)}
+#storyFights em{color:var(--volt);font-style:normal}
+#storyFights button:last-child{border-left:4px solid var(--buoy)}
+#storyFights button:disabled,#storyMap button:disabled{opacity:.55}
+#storyPrize{color:var(--teal);font-size:14px}
+#storyBack{font:900 36px/1 var(--D)}
+#challenges{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:6px}
+#challenges button{font-size:15px}
+#fren p{overflow-wrap:anywhere}
+#bio div:only-child{grid-column:1/-1;padding:12px}
+#clips:empty{display:none}
+#clips summary{font-weight:700;color:var(--teal);cursor:pointer;padding:12px;background:var(--sea)}
+#clips details>div{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--sea);padding:6px 0}
+#clips span{flex:1;font-size:14px;overflow-wrap:anywhere}
+#clips button{padding:0 12px;font-size:13px}
+#season summary{padding:14px;background:var(--sea);color:var(--teal);cursor:pointer;font-weight:700}
+#season p{display:flex;justify-content:space-between;padding:6px;gap:8px;font-size:15px;border-bottom:1px solid var(--sea)}
+#season p.me{color:var(--volt)}
+#season h4{margin-top:12px}
+#season small{font-size:13px;color:var(--mist)}
+.cup .cm [data-watch]{grid-column:1/-1;font-size:14px;min-height:44px;background:var(--deep);color:var(--teal)}

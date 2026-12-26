@@ -1,3 +1,4 @@
+import * as Highlights from './highlights.js';
 import { SLOTS } from './sim.js';
 import { PART } from './parts.js';
 
@@ -32,7 +33,11 @@ export function badge(me) {
 }
 export function init(c) {
   const el = $('#garage');
-  $('#garageOpen').onclick = () => { c.setMode('panel'); c.show('garage'); draw(); };
+  const clips = document.createElement('div');
+  clips.id = 'clips';
+  $('#editTop').after(clips);
+  const back = () => { c.setMode('panel'); c.show('garage'); };
+  $('#garageOpen').onclick = () => { c.setMode('panel'); c.show('garage'); draw(); Highlights.mount(c, clips, back); };
   $('#editTop').onclick = () => c.shop();
   function draw() {
     const me = c.me, g = slots(me), active = current(me);

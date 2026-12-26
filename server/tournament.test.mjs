@@ -20,14 +20,14 @@ for (let round = 1; round <= 3; round++) { state = await get(`/tournament/${cup.
   await new Promise(resolve => setTimeout(resolve, 80)); }
 state = await get(`/tournament/${cup.id}`, players[0].token); ok(state.champion && state.matches.find(m => m.round === 3)?.winner, 'eight-player tournament finished with a champion');
 
-async function flexible(size, drawOnly = false) {
+async function flexible(size) {
   const crew = [];
   for (let i = 0; i < size; i++) { const code = `flex${size}${suffix}${i}`; await post('/dev/invite', { code }); const p = await post('/signup', { code, name: `Flex${size}${suffix}${i}`, pass: 'secret1' }); crew.push(p); }
   const made = await post('/tournament', { size }, crew[0].token);
   for (const p of crew.slice(1)) await post(`/tournament/${made.id}/join`, {}, p.token);
   const bracket = await get(`/tournament/${made.id}`, crew[0].token), base = 2 ** Math.ceil(Math.log2(size));
   ok(bracket.started && bracket.size === size && bracket.matches.filter(m => m.round === 1).length === base / 2, `${size}-player bracket draws`);
-  ok(bracket.matches.some(m => m.bye) === (size !== base), `${size}-player bracket assigns byes when needed`); if (drawOnly) return { crew, made };
+  ok(bracket.matches.some(m => m.bye) === (size !== base), `${size}-player bracket assigns byes when needed`);
   let played = 0;
   for (let round = 1; round <= Math.log2(base); round++) {
     const current = await get(`/tournament/${made.id}`, crew[0].token);
@@ -49,11 +49,7 @@ async function flexible(size, drawOnly = false) {
   ok(played === size - 1 && done.champion, `${size} players finished with a champion`);
 
 }
-const three = await flexible(3, true);
 for (const size of [3, 5, 6, 10]) await flexible(size);
-let threeState = await get(`/tournament/${three.made.id}`, three.crew[0].token);
-for (let round = 1; round <= 2; round++) { const publicMatch = threeState.matches.find(x => x.round === round && x.a && x.b && !x.winner), a = three.crew.find(p => p.name === publicMatch.a.name), b = three.crew.find(p => p.name === publicMatch.b.name), mine = await get(`/tournament/${three.made.id}`, a.token), m = mine.matches.find(x => x.round === round && x.slot === publicMatch.slot); await fight(m.room, a, b, three.made.id); await new Promise(resolve => setTimeout(resolve, 70)); threeState = await get(`/tournament/${three.made.id}`, three.crew[0].token); }
-ok(threeState.champion, 'three-player cup runs through a bye to a champion');
 const manual = await post('/tournament', { size: 10 }, players[0].token);
 await post(`/tournament/${manual.id}/join`, {}, players[1].token); await post(`/tournament/${manual.id}/join`, {}, players[2].token);
 const before = await get(`/tournament/${manual.id}`, players[0].token); ok(before.canStart && !before.started, 'host can start a partial bracket at three players');

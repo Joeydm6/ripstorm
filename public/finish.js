@@ -74,7 +74,12 @@ export function makeFinish(c) {
     let dx = l.x - w.x, dz = l.z - w.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
     const k = ease(cl((R.t - (T0 - 1.2)) / 1.1)), a = (.75 - .25 * k + R.post * .12) * R.side, D = (port ? 5 : 4.2) - (port ? 1 : .6) * k;
     let cx = l.x + (dx * Math.cos(a) - dz * Math.sin(a)) * D, cz = l.z + (dz * Math.cos(a) + dx * Math.sin(a)) * D; const cr = Math.hypot(cx, cz); if (cr > 4.7) { cx *= 4.7 / cr; cz *= 4.7 / cr; }
-    c.wp.set(cx, K.BOWL(Math.hypot(cx, cz)) + (port ? 1.45 : 1.1) - .25 * k, cz); c.wt.set(lerp(l.x, w.x, .12), K.BOWL(Math.hypot(l.x, l.z)) + .05, lerp(l.z, w.z, .12));
+    // Near the rim the clamped camera can sit inside the losing top. Pull up
+    // and around the tangent, keeping the rim in the foreground.
+    const short = Math.max(0, 3.6 - Math.hypot(cx - l.x, cz - l.z));
+    const radius = Math.hypot(l.x, l.z) || 1;
+    cx -= l.z / radius * short * R.side; cz += l.x / radius * short * R.side;
+    c.wp.set(cx, K.BOWL(Math.hypot(cx, cz)) + (port ? 1.45 : 1.1) - .25 * k + short * .85, cz); c.wt.set(lerp(l.x, w.x, .12), K.BOWL(Math.hypot(l.x, l.z)) + .05, lerp(l.z, w.z, .12));
     if (!R.ooh && R.t > T0 - .75) { R.ooh = true; c.audio.play('ooh', .75, .9); c.dress.cheer(.9); }
     const r = c.rigs[L.i]; if (!R.thud && r.dead && r.dt > 1.0) { R.thud = true; const y = K.BOWL(Math.hypot(l.x, l.z)); c.audio.hit(1, 0); c.audio.play('big2', .55, .7); c.sparks.userData.emit(l.x, y - .5, l.z, 22); c.ringAt(l.x, y - .9, l.z, 1.6); c.fx.shake = .12; c.dress.cheer(1.25); c.audio.play('cheer', .6); }
   }
