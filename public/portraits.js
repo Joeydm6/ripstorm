@@ -1,6 +1,7 @@
 // Public card IDs from gifts.json. The same ID survives in older saves.
 const portraits = new Map([
   ['94c7670661accf5c', 'img/crimson.webp'],
+  ['4beb8c8f88e91d4f', 'img/emerald.webp'],
 ]);
 
 export const portraitSrc = id => portraits.get(id) || '';

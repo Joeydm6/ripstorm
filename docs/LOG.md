@@ -2,6 +2,10 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Second personal portrait, 26 December
+
+The second gift still used the generic builder. Added the emerald portrait and refreshed the offline cache. Verified two distinct gift mappings, checked both gift orientations, played through a round, reloaded and exported the card in Chromium. One capture showed a black arena behind the HUD. Three repeat captures showed both tops in motion. The private data check passed.
+
 ## Personal builder, 26 December
 
 The generic editor could not capture a friend's likeness. One gift now selects an illustrated portrait by its existing public card ID, including on reload. The editor keeps the custom option. The first export clipped the tip behind the title, so the camera image now sits higher on the card.
