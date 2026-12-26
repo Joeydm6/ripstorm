@@ -2,6 +2,10 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Cobalt haircut, 26 December
+
+The curls were too high. Shortened them above the fade and refreshed the offline cache. Checked the gift, launch, fight and exported card after reload in Chromium.
+
 ## Eighth personal portrait, 26 December
 
 The last gift used the generic builder. Added the teal portrait and verified all eight gift IDs resolve to distinct files in the offline cache list. Checked both gift orientations, played a round, reloaded and inspected the exported card in Chromium. The private data check passed. Group feedback and native phone sharing remain open.
