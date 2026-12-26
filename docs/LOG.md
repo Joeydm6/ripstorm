@@ -2,6 +2,10 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Seventh personal portrait, 26 December
+
+Added the orange portrait and verified seven distinct gift mappings. In Chromium, the long top name wrapped and pushed the landscape selection button below the screen. Scaled long gift titles to the available width and refreshed the offline cache. Verified the full button and single-line title in both orientations, switched tops and selected the original. Checked a round, reload and exported card. The private data check passed.
+
 ## Sixth personal portrait, 26 December
 
 The sixth gift still showed the generic builder. Added the yellow portrait and refreshed the offline cache. Verified six distinct gift mappings. Checked the card and top selection in both orientations, played a round, reloaded and inspected the exported PNG in Chromium. The private data check passed.

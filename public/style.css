@@ -108,3 +108,8 @@ h2{font-size:32px}#home{flex-direction:column;justify-content:space-between}#hom
   #start .giftPortrait{width:14vh}
   #start .hd:has(.giftPortrait) h2{font-size:6vh}
 }
+
+#sn.longGiftName{font-size:min(104px,calc((100vw - 40px) / 5))}
+@media(orientation:landscape) and (max-height:600px){
+  #sn.longGiftName{font-size:min(62px,calc((44vw - 80px) / 5))}
+}
