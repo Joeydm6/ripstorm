@@ -8,6 +8,7 @@
 #cupDraw header div{display:flex;gap:4px;margin-top:12px;transform:skewX(-24deg)}
 #cupDraw header i{height:5px;flex:1;background:#ffffff30}
 #cupDraw .lit{background:var(--volt);box-shadow:0 0 12px #fff46a88}
+.drawSide.defending{filter:drop-shadow(0 0 16px #f5e90aaa)}.drawSide.defending .drawName small{color:var(--volt)}.drawSide.defending .drawFace{border:3px solid var(--volt)}
 #cupDraw main{position:relative;isolation:isolate;width:min(100%,1080px);margin:0 auto}
 .drawSide{position:absolute;inset:0 0 44%;background:repeating-linear-gradient(-24deg,transparent 0 14px,#02111822 15px 18px,transparent 19px 25px),radial-gradient(ellipse at 30% 65%,var(--team),transparent 75%),#031822c7;clip-path:polygon(0 0,100% 0,100% 79%,0 100%);animation:drawLeft .36s cubic-bezier(.15,.83,.3,1) both}
 .drawSide.right{inset:44% 0 0;clip-path:polygon(0 22%,100% 1%,100% 100%,0 100%);background-position:0 0;background-image:repeating-linear-gradient(-24deg,transparent 0 14px,#02111822 15px 18px,transparent 19px 25px),radial-gradient(ellipse at 70% 55%,var(--team),transparent 75%);animation:drawRight .3s .11s cubic-bezier(.15,.83,.3,1) both}

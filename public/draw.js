@@ -3,9 +3,9 @@ const revealed = new Set();
 const colors = { volt:'#ffda00', crimson:'#ff294b', orange:'#ff762a', emerald:'#13dc81',
   copper:'#e19445', violet:'#9963ff', teal:'#0fe8e4', cobalt:'#4783ff' };
 
-function fighter(player, side, you) {
+function fighter(player, side, you, defendingId) {
   const panel = document.createElement('section');
-  panel.className = 'drawSide ' + side;
+  panel.className = 'drawSide ' + side + (player?.id === defendingId ? ' defending' : '');
   const key = player?.portrait;
   const art = Object.hasOwn(colors, key);
   panel.style.setProperty('--team', art ? colors[key] : side === 'left' ? '#38c4d2' : '#f16828');
@@ -19,13 +19,14 @@ function fighter(player, side, you) {
   const label = panel.querySelector('b');
   label.textContent = player?.name || 'Bye';
   label.style.setProperty('--chars', Math.max(8, label.textContent.length));
-  panel.querySelector('small').textContent = player?.id === you ? 'Your match' : player ? 'Challenger' : 'Automatic advance';
+  panel.querySelector('small').textContent = player?.id === defendingId ? 'Defending champion' : player?.id === you ? 'Your match' : player ? 'Challenger' : 'Automatic advance';
   return panel;
 }
 
 export function revealDraw(id, d, c) {
   if (!d.started || d.champion || d.matches.some(m => m.winner && !m.bye)) return;
   const pairs = d.matches.filter(m => m.round === 1 && (m.a || m.b)).sort((a,b) => a.slot-b.slot);
+  const defendingId = d.defending?.id || d.seats?.find(player => player?.defending)?.id;
   if (!pairs.length || document.querySelector('#cupDraw')) return;
   const key = 'ripstorm-draw-' + id;
   if (revealed.has(key)) return;
@@ -56,7 +57,7 @@ export function revealDraw(id, d, c) {
     screen.querySelector('footer span').textContent = 'Draw ' + (++index) + ' / ' + pairs.length;
     const mark = document.createElement('strong');
     mark.textContent = m.bye ? 'BYE' : 'VS';
-    stage.replaceChildren(fighter(lookup(m.a), 'left', d.you), fighter(lookup(m.b), 'right', d.you), mark);
+    stage.replaceChildren(fighter(lookup(m.a), 'left', d.you, defendingId), fighter(lookup(m.b), 'right', d.you, defendingId), mark);
     c.audio.play('rip', .48);
     timer = setTimeout(() => {
       c.audio.play('big' + (index % 3), .66);
