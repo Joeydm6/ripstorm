@@ -2,6 +2,12 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Production release b612b0e, 26 December
+
+Deployed the Worker with the v2 Tournament binding and published the game through GitHub Pages run 51868709460. All 17 changed public assets matched the release. Verified the eight encrypted gift payloads and played the owner gift through to registration without consuming it. A temporary account signed up, signed back in, created a cup and reopened the bracket on the public site. Eight separate synthetic accounts played all seven matches through the production Worker to a champion. Test accounts and invites were removed. Seven anonymous match rows remain because the test player references were cleared before match cleanup.
+
+The mobile Chromium run reached the workshop and test bench, practice launch, scouting, fight, replay and match end. Test screenshots need a rendered frame after advancing the clock. Skipping rendering can leave the previous scene behind the new controls. No physical phone measurements were taken.
+
 ## First launch and scout, 26 December
 
 Found that Attack was offered first against a defensive opener. In 400 seeded rounds per starter at 80% power and 85% straightness, Attack won 32% and Balance 64.75% in the default bowl. A second run on Mara's home Reef gave 37% and 61.25%. These are sample round rates. Gift selection uses a separate list.
