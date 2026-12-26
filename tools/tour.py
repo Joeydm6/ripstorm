@@ -1,7 +1,17 @@
-import subprocess,time,sys
+import sys, threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from playwright.sync_api import sync_playwright
 import os;os.makedirs('out',exist_ok=True)
-srv=subprocess.Popen([sys.executable,'-m','http.server','8127','--bind','127.0.0.1'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(1)
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+class TourServer(ThreadingHTTPServer):
+    request_queue_size = 64  # all module preloads arrive together
+class Handler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+srv=TourServer(('127.0.0.1', 0), partial(Handler, directory='public'))
+threading.Thread(target=srv.serve_forever, daemon=True).start()
 P={'width':390,'height':780};L={'width':780,'height':390}
 try:
   with sync_playwright() as p:
@@ -9,7 +19,8 @@ try:
     pg=b.new_page(viewport=P);pg.set_default_timeout(120000)
     pg.on('console',lambda m:print('LOG',m.text[:500]) if m.type=='error' else None);pg.on('pageerror',lambda e:print('ERR',str(e)[:500]))
     pg.add_init_script('window.__hold=1');pg.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**',lambda r:r.fulfill(path='node_modules/three/'+r.request.url.split('0.170.0/')[1]))
-    pg.goto('http://127.0.0.1:8127/public/index.html');pg.wait_for_function('window.__g');pg.evaluate('window.__skip=true')
+    pg.on('requestfailed',lambda r:print('FAILED',r.url))
+    pg.goto(f'http://127.0.0.1:{srv.server_port}/index.html');pg.wait_for_function('window.__g');pg.evaluate('window.__skip=true')
     F=lambda n,d=.05:pg.evaluate(f'for(let i=0;i<{n};i++)__g.frame({d})')
     def S(n): pg.evaluate('__skip=false;__g.frame(.001);__skip=true');pg.wait_for_timeout(1400);pg.screenshot(path=f'out/{n}.png')
     pg.wait_for_function("document.querySelector('#lt')?.textContent==='Tap to start'");pg.click('#load');F(12);pg.wait_for_timeout(500);F(20);S('start')
@@ -20,5 +31,5 @@ try:
     r=pg.evaluate('''()=>{const o=[];for(let m=0;m<3;m++){let n=0;while(n++<400&&__g.mode!=='end'){if(__g.mode==='brief'){window.__br=1;document.querySelector('#bgo').click()};if(__g.mode==='aim')__g.launch({power:.95,straight:.95});let i=0;while((__g.mode==='fight'||__g.mode==='replay')&&i++<2500)__g.frame(.05)}o.push(document.querySelector('#et').textContent+' '+document.querySelector('#es').textContent+' | '+document.querySelector('#rw').textContent);for(let i=0;i<160;i++)__g.frame(.05);if(__g.mode==='reveal')document.querySelector('#xOn').click();if(m<2)document.querySelector('#eRe').click();for(let i=0;i<60;i++)__g.frame(.05)}return o}''');print('\n'.join(r));pg.set_viewport_size(P);F(20);S('end')
     pg.click('#eHm');F(5);pg.click('#gBoard');F(3);S('board');pg.click('#board .back');pg.click('#gSet');F(3);S('set');print(pg.evaluate('JSON.stringify(__g.me)')[:400]);print('audio',pg.evaluate("import('./audio.js').then(m=>Object.keys(m.audio.buf).length)"));b.close()
 finally:
-  srv.terminate()
-  srv.wait()
+  srv.shutdown()
+  srv.server_close()
