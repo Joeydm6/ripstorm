@@ -9,7 +9,7 @@ def saw(f,t,ph=0): # bandbegrensd
     o=np.zeros_like(t); K=int(min(60,15000/f))
     for k in range(1,K+1): o+=np.sin(2*np.pi*f*k*t+ph*k)/k
     return o*.6
-def ir(d,dec,lo=250,hi=7000): t=T(d); n=R.standard_normal((len(t),2))*np.exp(-t/dec)[:,None]; n=filt(filt(n,hi),lo,'high'); return n/np.sqrt((n**2).sum(0))
+def ir(d,dec,lo=250,hi=7000,rng=R): t=T(d); n=rng.standard_normal((len(t),2))*np.exp(-t/dec)[:,None]; n=filt(filt(n,hi),lo,'high'); return n/np.sqrt((n**2).sum(0))
 def st(x,p=0): return np.stack([x*np.sqrt((1-p)/2),x*np.sqrt((1+p)/2)],1)*1.0
 def add(b,x,at,g=1.): # omloop, zodat de lus naadloos is
     i=int(round(at*SR)); n=len(b); x=x*g
@@ -102,19 +102,70 @@ def clash(seed,size=1.,ring=.055,sub=.8,d=.55):
     for _ in range(64): f=r.uniform(650,7800)/size; a=(1500/f)**.55*r.uniform(.3,1); x+=st(np.sin(2*np.pi*f*t+r.uniform(0,6))*np.exp(-t/(ring*r.uniform(.25,1.2)*(1800/f)**.4)),r.uniform(-.5,.5))*a*.16
     n=r.standard_normal((len(t),2)); x+=filt(n,[1800,11000],'band')*np.exp(-t/.011)[:,None]*1.5+filt(n,[500,3200],'band')*np.exp(-t/.045)[:,None]*.55
     lo=np.sin(2*np.pi*(52/size*t+2.6*(1-np.exp(-35*t))))*np.exp(-t/(.085*size)); return np.tanh(1.7*(x+st(lo)*2.1*sub))
+def mechanical():
+    h=ir(1.4,.3,150,6000,np.random.default_rng(591))
+    # A burst is a compressed mechanical failure: a heavy core impact, then a
+    # short cloud of fragments.  The modes are deliberately very short, so it
+    # reads as mass instead of a bell-like note on small phone speakers.
+    t=T(1.9); x=np.zeros((len(t),2)); rr=np.random.default_rng(918)
+    add(x,clash(90,.82,.018,.95,.34),0,1.25)
+    add(x,clash(91,1.15,.014,.75,.27),.026,.78)
+    for i in range(20):
+        at=.038+rr.uniform(0,.62)*(1-i/28)
+        add(x,clash(300+i,rr.uniform(.68,1.42),rr.uniform(.007,.021),rr.uniform(.15,.55),rr.uniform(.11,.28)),at,rr.uniform(.10,.31))
+    sub=np.sin(2*np.pi*(38*t+5*(1-np.exp(-42*t))))*np.exp(-t/.16)
+    grit=filt(rr.standard_normal((len(t),2)),[260,2400],'band')*np.exp(-t/.23)[:,None]
+    tail=filt(rr.standard_normal((len(t),2)),[900,6200],'band')*np.exp(-t/.52)[:,None]
+    x+=st(sub)*2.3+grit*.65+tail*.12
+    save('burst',np.tanh(.68*(x+fftconvolve(x*.10,h,axes=0)[:len(x)])),128,.68)
+    # Ripcord: rapid ratchet teeth, a dry cable scrape, then the loaded release.
+    t=T(.75); rr=np.random.default_rng(121); y=np.zeros((len(t),2)); at=.018
+    while at<.305:
+        d=.020+at*.020+rr.uniform(-.002,.002); n=int(.026*SR)
+        tooth=filt(rr.standard_normal(n),[1200,7600],'band')*np.exp(-np.arange(n)/(SR*.006))
+        add(y,st(tooth,rr.uniform(-.18,.18)),at,.16+at*1.5); at+=d
+    cable=filt(rr.standard_normal((len(t),2)),[420,3600],'band')
+    cable*=np.exp(-((t-.24)/.17)**2)[:,None]*(.18+.42*np.minimum(1,t/.27)[:,None])
+    y+=cable
+    add(y,clash(33,.96,.016,.92,.28),.315,1.08)
+    add(y,clash(34,1.35,.011,.45,.20),.352,.40)
+    save('rip',np.tanh(1.12*y),128,.74)
+    # Periodic spectral noise is seamless by construction.  Broad bands and a
+    # slow uneven rotor wobble give a physical whirr without a singable pitch.
+    L=2*SR; f=np.fft.rfftfreq(L,1/SR); rr=np.random.default_rng(712)
+    sp=(.70*np.exp(-((f-155)/105)**2)+.46*np.exp(-((f-520)/300)**2)+.22*np.exp(-((f-1750)/980)**2)+.06*np.exp(-((f-5200)/1900)**2))
+    phase=np.exp(1j*rr.uniform(0,2*np.pi,len(f))); x=np.fft.irfft(sp*phase,L)
+    t=T(2); wob=.76+.16*np.sin(2*np.pi*7*t+.5)+.08*np.sin(2*np.pi*13*t+2.1)+.035*np.sin(2*np.pi*31*t)
+    x*=wob; save('spin',x,96,.8,True)
+    # A small detent used by menus.  It has an edge and body, with no pure tone.
+    t=T(.09); rr=np.random.default_rng(443); x=filt(rr.standard_normal(len(t)),[1300,7800],'band')*np.exp(-t/.006)
+    x+=filt(rr.standard_normal(len(t)),[260,1500],'band')*np.exp(-t/.018)*.55
+    save('tick',np.tanh(1.45*x),96,.6)
+    # Two clamp jaws closing, followed by a low, tightly damped housing thud.
+    t=T(.6); x=np.zeros((len(t),2)); rr=np.random.default_rng(551)
+    add(x,clash(120,.84,.012,.8,.20),0,.82)
+    add(x,clash(121,1.08,.010,.9,.22),.094,1.02)
+    add(x,clash(122,1.38,.008,.35,.15),.137,.38)
+    body=np.sin(2*np.pi*(67*t+2*(1-np.exp(-55*t))))*np.exp(-t/.09)
+    x+=st(body)*.7+filt(rr.standard_normal((len(t),2)),[350,2600],'band')*np.exp(-t/.13)[:,None]*.18
+    save('lock',np.tanh(x*.88),112,.62)
+    # Short servo engagement for panels and the launcher.  The torque ramp is
+    # deliberately noisy and brief, then it seats with a compact gear click.
+    t=T(.38); rr=np.random.default_rng(662); x=np.zeros((len(t),2))
+    motor=filt(rr.standard_normal((len(t),2)),[180,2100],'band')
+    motor*=np.minimum(1,t/.045)[:,None]*np.exp(-t/.13)[:,None]
+    x+=motor*.48
+    for at in (.038,.072,.108,.145):
+        n=int(.018*SR); gear=filt(rr.standard_normal(n),[1100,6500],'band')*np.exp(-np.arange(n)/(SR*.0045))
+        add(x,st(gear,rr.uniform(-.22,.22)),at,.19)
+    add(x,clash(166,1.28,.007,.42,.13),.185,.34)
+    save('servo',np.tanh(1.4*x),96,.65)
+
 def fx():
-    h=ir(1.4,.3,150,6000)
-    # Keep the new hit and big impact assets when rebuilding other effects.
-    x=np.zeros((int(1.9*SR),2)); [add(x,clash(90+i,.8+.12*i,.09,.5,.5),.0 if i<2 else R.uniform(.05,.9)*1,.9 if i<2 else .45/(1+i*.12)) for i in range(11)]; t=T(1.9); x+=st(np.sin(2*np.pi*(30*t+4*(1-np.exp(-12*t))))*np.exp(-t/.5))*1.7; save('burst',np.tanh(1.5*(x+fftconvolve(x,h,axes=0)[:len(x)]*.4)),112)
     t=T(3.2); n=R.standard_normal((len(t),2)); am=np.clip(filt(R.standard_normal(len(t)),7)*22+.6,0,2); x=filt(n,260,'low',2)*(np.exp(-t/.9)*am)[:,None]*3.2+filt(n,[700,5000],'band')*(np.exp(-t/.07))[:,None]*1.4; save('thunder',np.tanh(1.5*x),96)
-    t=T(.75); x=np.zeros(len(t)); at=0
-    while at<.36: i=int(at*SR); c=filt(R.standard_normal(900),[1500,6500],'band')*np.exp(-np.arange(900)/130); x[i:i+900]+=c[:len(x)-i]*(.5+at*1.6); at+=.024-.05*at if at<.3 else .009
-    w=filt(R.standard_normal(len(t)),[500,5200],'band')*np.exp(-((t-.42)/.12)**2)*1.5; y=st(x+w); q=clash(33,1.1,.05,1,.34)*.8; i=int(.4*SR); y[i:i+len(q)]+=q[:len(y)-i]; save('rip',np.tanh(1.5*y),96)
-    L=2*SR; f=np.fft.rfftfreq(L,1/SR); sp=np.exp(-((f-210)/110)**2)+.35*np.exp(-((f-900)/420)**2)+.12*np.exp(-((f-3200)/1500)**2); x=np.fft.irfft(sp*np.exp(1j*R.uniform(0,6.28,len(f))),L); t=T(2); x*=1+.35*np.sin(2*np.pi*22*t); save('spin',x,96,.8,True)
-    t=T(.09); save('tick',filt(R.standard_normal(len(t)),[1800,5200],'band')*np.exp(-t/.009)+np.sin(2*np.pi*180*t)*np.exp(-t/.02)*.7,96,.6)
-    x=np.zeros((int(.6*SR),2)); add(x,clash(120,.9,.03,.7,.25),0,.7); add(x,clash(121,1.2,.05,1,.35),.11,1); save('lock',np.tanh(x*1.4),96,.8)
     t=T(1.6); x=np.zeros((len(t),2)); [add(x,lead(m,.9 if i==3 else .13)*1.,i*.11,.5) for i,m in enumerate((64,71,76,83))]; add(x,crash()*.4,.33); save('win',x+fftconvolve(x,ir(1.5,.4),axes=0)[:len(x)]*.5,112,.8)
     t=T(1.2); x=np.zeros((len(t),2)); [add(x,lead(m,.5 if i else .2),i*.22,.5) for i,m in enumerate((55,50))]; save('lose',filt(x,1800),96,.7)
 import sys
 if len(sys.argv)<2: print('battle',battle(),'menu',menu())
-fx()
+mechanical()
+if "--mechanical" not in sys.argv: fx()
