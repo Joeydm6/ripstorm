@@ -5,3 +5,4 @@ pillow
 fonttools
 brotli
 cryptography
+opencv-python-headless
