@@ -2,6 +2,10 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Fourth personal portrait, 26 December
+
+The fourth gift used the generic builder. Added the violet portrait and refreshed the offline cache. Verified four distinct gift mappings. Checked the card and top selection in both orientations, played a round, reloaded and exported the PNG in Chromium. The private data check passed.
+
 ## Third personal portrait, 26 December
 
 The third illustrated gift still showed the generic builder. Added the copper portrait to its card and the offline cache. Verified three distinct mappings and checked the gift, top selection, launch, fight and exported PNG in Chromium. The portrait survived reload and switching back from the custom editor. The private data check passed.
