@@ -63,7 +63,7 @@ const pop = new T.Sprite(new T.SpriteMaterial({ transparent: true, depthTest: fa
 function say(txt, x, y, z, s = 1, col, top) { if (!me.set.words || (!top && clock - lastPop < 2.4)) return; lastPop = clock + (top ? .6 : 0); s = Math.min(s, 1.1) * (top ? .54 : .31); pop.material.map = word(txt, col); pop.material.needsUpdate = true; pop.position.set(x, y, z); popT = 0; popS = s; pop.visible = true; pop.material.rotation = (Math.random() - .5) * .3; }
 
 /* ---------- a top on stage ---------- */
-class Rig { constructor(build, set = scene, surfaces) { this.build = { ...build }; this.key = JSON.stringify(build); this.set = set; const type = build.slagring; K.setQuality(set === scene ? .36 : .56); this.g = new T.Group(); this.lean = new T.Group(); this.top = K.buildTop(W, this.build, surfaces ? { surfaces } : true); const pc = K.paintOf(build.fin), au = L.get(build.aura), tr = L.get(build.trail), base = pc?.g || HUE[type]; this.aura = K.buildAura(au?.c || base, 0, au || {}); this.blur = K.buildBlur(this.top); this.lean.add(this.top, this.blur); this.g.add(this.lean, this.aura); this.outline(); set.add(this.g); this.trail = tr ? new Trail(tr.c, tr.len, tr.c2, tr.w) : new Trail(base); set.add(this.trail.m); this.a = Math.random() * 6; this.boost = 0; this.x = 0; this.ex = 0; this.sel = null; this.slide = 0; this.reset(); }
+class Rig { constructor(build, set = scene, surfaces, compact = false) { this.build = { ...build }; this.key = JSON.stringify(build); this.set = set; const type = build.slagring; K.setQuality(compact ? .16 : set === scene ? .36 : .56); this.g = new T.Group(); this.lean = new T.Group(); this.top = K.buildTop(W, this.build, surfaces ? { surfaces } : true); const pc = K.paintOf(build.fin), au = L.get(build.aura), tr = L.get(build.trail), base = pc?.g || HUE[type]; this.aura = K.buildAura(au?.c || base, 0, au || {}); this.blur = K.buildBlur(this.top); this.lean.add(this.top, this.blur); this.g.add(this.lean, this.aura); if (!compact) this.outline(); set.add(this.g); this.trail = tr ? new Trail(tr.c, tr.len, tr.c2, tr.w) : new Trail(base); set.add(this.trail.m); this.a = Math.random() * 6; this.boost = 0; this.x = 0; this.ex = 0; this.sel = null; this.slide = 0; this.reset(); }
   outline() { const m = new T.MeshBasicMaterial({ color: '#06191c', side: T.BackSide }), r = this.top.userData.parts.slagring, src = r.children.filter(o => ['ring', 'over'].includes(o.userData.k)); for (const o of src) { const c = new T.Mesh(o.geometry, m); c.scale.set(1.022, 1.03, 1.022); c.position.y = -.006; r.add(c); } }
   reset() { this.mend(); this.trail.L = 0; this.trail.m.visible = false; this.recoil = 0; this.dead = null; this.tee = null; this.dt = 0; this.fall = null; this.boost = 0; this.lean.rotation.set(0, 0, 0); this.lean.position.set(0, 0, 0); this.lean.visible = true; this.g.rotation.set(0, 0, 0); this.top.userData.wear.value = 0; const p = this.top.userData.parts; for (const k in p) { p[k].position.set(0, 0, 0); p[k].rotation.set(0, 0, 0); p[k].scale.setScalar(1); } this.frag = null; }
   drop() { this.mend(); this.trail.drop(); this.set.remove(this.g); }
@@ -212,6 +212,83 @@ function practiceLaunch() {
   aimUp();
 }
 click('#practice', practiceLaunch);
+
+// One-round exhibitions have their own scoreboard and camera. Build the four
+// lightweight rigs before the pull, so the launch never has to build geometry.
+let squad = null;
+function clearFour() {
+  setRigs(); squad = null; F = null; setRigs(me.build);
+  audio.spin(0, 0); audio.spin(1, 0); audio.music('menu'); audio.crowd(0); rivals();
+}
+function four(team) {
+  const people = [me, P.RIVALS[1], P.RIVALS[0], P.RIVALS[2]];
+  const builds = people.map(p => p.build);
+  AR.use('platform'); setHall(false); setRigs();
+  squad = { team, people, builds, bars: [] };
+  const host = $('#fourBars'); host.replaceChildren();
+  const colors = ['#fcf21b', '#ff7040', team ? '#fcf21b' : '#45f6ec', team ? '#ff7040' : '#d7b4ff'];
+  builds.forEach((build, i) => {
+    const r = new Rig(build, scene, null, true);
+    r.key = 'four'; rigs.push(r);
+    // Keep a solid silhouette for each detachable part. Tiny trim under the
+    // disc cannot be seen from this high camera and costs extra shadow passes.
+    const bottom = { punt: ['rubber', 'bolt'], hoogtestuk: ['cap'], schijf: ['disc'] };
+    for (const [slot, group] of Object.entries(r.top.userData.parts)) {
+      for (const mesh of group.children) {
+        if (bottom[slot]) mesh.visible = bottom[slot].includes(mesh.userData.k);
+        if (slot !== 'slagring') mesh.castShadow = false;
+      }
+    }
+    const line = document.createElement('div'), bar = document.createElement('i');
+    line.textContent = i === 0 ? 'You' : people[i].name;
+    line.style.setProperty('--ink', colors[i]); line.append(bar); host.append(line); squad.bars.push(bar);
+    for (const mesh of r.top.userData.parts.kern.children) if (mesh.userData.k === 'glow' || mesh.userData.k === 'gem') {
+      mesh.material.color.set(colors[i]); mesh.material.emissive?.set(colors[i]);
+    }
+  });
+  practice = true; round = 1; pts = [0, 0]; foe = people[1];
+  compileRigs(); aimUp();
+  $('#yn').textContent = team ? 'You + Mara' : 'You';
+  $('#rv').textContent = team ? 'Kade + Rook' : '3 rivals';
+  $('#clk').textContent = team ? '2v2' : 'FFA';
+  $('#practiceQuit').textContent = 'Cancel';
+  $('#fourResult').hidden = true;
+}
+click('#soloFour', () => four(false)); click('#teamFour', () => four(true));
+click('#fourAgain', () => four(squad.team)); click('#fourExit', clearFour);
+function launchFour(mine) {
+  const sd = crypto.getRandomValues(new Int32Array(1))[0], rand = S.mulberry(sd ^ 77);
+  F = S.createFight(squad.builds.map((type, i) => ({ type, team: squad.team ? i % 2 : i,
+    launch: i ? S.cpuLaunch(rand, .55) : mine })), sd, 'platform');
+  mode = 'four'; practice = false; acc = evi = endT = slow = stop = 0; ts = 1;
+  rip.off(); cut = true; show('four'); audio.music('battle'); audio.play('rip', 1); vib(24);
+}
+function tickFour(g, dt) {
+  acc += g;
+  while (acc >= S.DT && !F.over) { S.step(F); acc -= S.DT; }
+  while (evi < F.events.length) {
+    const e = F.events[evi++];
+    if (e.k !== 'hit' && e.k !== 'burst' && e.k !== 'ringout') continue;
+    const power = e.k === 'hit' ? cl(e.p * 6) : 1;
+    sparks.userData.emit(e.x, K.BOWL(Math.hypot(e.x,e.z)), e.z, 8 + Math.floor(power * 20));
+    audio.hit(power, cl(e.x / 6, -.7, .7)); shake = Math.max(shake, .16 * power);
+    if (power > .7) { dress.cheer(.8); vib(14); }
+  }
+  F.tops.forEach((t, i) => {
+    t.T = F.t; const rig = rigs[i]; rig.fight(t, g, clock);
+    rig.aura.visible = rig.blur.visible = rig.trail.m.visible = false;
+    squad.bars[i].style.transform = 'scaleX(' + (t.alive ? cl(t.spin) : 0) + ')';
+    if (i < 2) audio.spin(i, t.alive && !F.over ? t.spin : 0);
+  });
+  if (!F.over) return;
+  endT += dt;
+  if (endT > 1.1 && $('#fourResult').hidden) {
+    $('#fourResult h2').textContent = squad.team ? (F.winner === 0 ? 'Your team wins' : 'Rivals win') :
+      F.winner === 0 ? 'You win' : squad.people[F.winner].name + ' wins';
+    $('#fourResult').hidden = false; audio.play(F.winner === 0 ? 'win' : 'lose', .8);
+    audio.spin(0, 0); audio.spin(1, 0);
+  }
+}
 let previewId, beforePreview, returnFromArena;
 function previewArena(id) {
   previewId = id;
@@ -328,13 +405,14 @@ function practiceReport(l) {
   $('#practiceGrade').textContent = grade; $('#practiceStats').textContent = `Power ${power}% · Straight ${straight}%`; $('#practiceTip').textContent = tip;
   pull = 0; gunT = 9; mode = 'aim'; show('practiceResult');
 }
-function launch(l) { const mine = { ...l, pos: aim.pos, tilt: aim.tilt }; if (challengePull) {
+function launch(l) { const mine = { ...l, pos: aim.pos, tilt: aim.tilt }; if (squad) return launchFour(mine); if (challengePull) {
     const send = challengePull;
     challengePull = cancelPull = null; practice = false;
     return send(mine);
   }
   if (practice) return practiceReport(l); if (ON.live()) { mode = 'wait'; pull = 1; gunT = 9; audio.play('rip', .7); vib(20); show('hud'); return ON.rip(mine, round, tune[0]); } hist = []; seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0; const R = S.mulberry(seed ^ 77), rivalLaunch = S.cpuLaunch(R, foe.skill); F = S.createFight([{ ...Maintenance.prepare(me), tune: tune[0], launch: mine }, { type: foe.build, tune: tune[1], launch: rivalLaunch }], seed, AR.bowl); F.launch = mine; F.rivalLaunch = rivalLaunch; go(l); }
 click('#practiceRetry', () => aimUp()); click('#practiceExit', () => rivals()); click('#practiceQuit', () => {
+  if (squad) return clearFour();
   if (!cancelPull) return rivals();
   const cancel = cancelPull;
   challengePull = cancelPull = null; practice = false; mode = 'panel'; show('friends'); cancel();
@@ -455,9 +533,10 @@ function frame(dt) { clock += dt; const port = cam.aspect < 1, far = port ? 1.5 
     else { const o = .2 + Math.sin(clock * .25) * .1, pv = view === 'part', low = pv && (sel === 'punt' || sel === 'hoogtestuk'), D = port ? (pv ? 10.6 : 15) : (pv ? 6.4 : 8.4); wp.set(Math.sin(o) * D, low ? .1 : pv ? 2.3 : 1.7, Math.cos(o) * D); wt.set(port ? 0 : D * .27, port ? (pv ? -1.85 : -1.75) : .25, 0); } }
   else { if (F && (mode === 'fight' || mode === 'end' || mode === 'brief' || mode === 'cine')) { if (!F.over && F.net) netStep(F, g); else if (!F.over) { acc += g; while (acc >= S.DT && !F.over) { S.step(F); acc -= S.DT; if (hist.length > 420) hist.shift(); hist.push({ t: F.t, s: F.tops.map(snap) }); } const q = F.over ? 1 : cl(acc / S.DT); F.tops.forEach(s => { s.rx = s.px + (s.x - s.px) * q; s.rz = s.pz + (s.z - s.pz) * q; }); } while (evi < F.events.length) onEvent(F.events[evi++]);
       F.tops.forEach((s, i) => { s.T = F.t; rigs[i].fight(viewOf(s), g, clock); const v = cl(s.spin); if (mode === 'fight') { gb[i] += (v - gb[i]) * Math.min(1, dt * 2.2); setX(i, 0, v); setX(i, 1, Math.max(v, gb[i])); setX(i, 2, s.s.core === 'pulse' ? 1 - s.pulses / 4 : s.used ? 0 : cl(s.charge)); } audio.spin(i, s.alive ? s.spin : 0); }); if (mode === 'fight') { { const c = String(Math.floor(F.t)); if (clkE.textContent !== c) clkE.textContent = c; } if (F.over) { endT += dt; if (endT > (F.cause === 'spinout' ? 1.5 : 1.25)) { if (!me.set.replay) finish(); else replay(); } } } }
+    else if (mode === 'four') tickFour(g, dt);
     else if (mode === 'replay') stepReplay(dt);
     else if (mode === 'vs') { vsT += dt; rigs.forEach((r, i) => { r.idle(dt, 5 + vsT * 12); r.g.position.set((i ? 1 : -1) * (port ? .75 : 1.75), port ? (i ? -.35 : 2.0) : .55, port ? (i ? .8 : -.4) : 0); r.aura.userData.tick(clock, cl(vsT * 1.2)); r.lean.rotation.set(.16, 0, i ? .16 : -.16); }); if (vsT > 2.1) { $('#obs').textContent = ''; $('#did').innerHTML = ''; brief(); } }
-    else if (mode === 'aim' || mode === 'brief' || mode === 'wait') { const a = [Math.PI / 2 - aim.pos * .7, -Math.PI / 2]; gb[0] = gb[1] = 1; rigs.forEach((r, i) => { r.idle(dt, .7); r.g.position.set(L * Math.cos(a[i]), K.BOWL(L) + (i ? .9 : 1.15), L * Math.sin(a[i])); r.lean.rotation.set(i ? .15 : -.12 - aim.tilt * .45, 0, 0); }); }
+    else if (mode === 'aim' || mode === 'brief' || mode === 'wait') { const a = [Math.PI / 2 - aim.pos * .7, -Math.PI / 2, Math.PI, 0]; gb[0] = gb[1] = 1; rigs.forEach((r, i) => { r.idle(dt, .7); r.g.position.set(L * Math.cos(a[i]), K.BOWL(L) + (i ? .9 : 1.15), L * Math.sin(a[i])); r.lean.rotation.set(i ? .15 : -.12 - aim.tilt * .45, 0, 0); }); }
     else if (rigs[0]) { rigs[0].idle(dt, .55); rigs[0].g.position.set(0, .02, 0); if (rigs[1]) rigs[1].g.position.set(0, -20, 0); }
     gunT += dt; gun.visible = mode === 'aim' || (mode === 'fight' && gunT < .5); if (gun.visible) { const a = Math.PI / 2 - aim.pos * .7, up = gunT < 9 ? gunT * gunT * 26 : 0; if (mode === 'aim') { gun.position.set(L * Math.cos(a), K.BOWL(L) + 2.12, L * Math.sin(a)); gun.rotation.set(-.12 - aim.tilt * .45, Math.PI / 2 - .55, 0, 'XYZ'); } else gun.position.y = K.BOWL(L) + 2.12 + up; gun.userData.cord.position.x = -pull * 1.9; if (mode === 'aim' && pull > 0) rigs[0].a += pull * dt * 16; }
     rip.tick(dt, g, mode, F, rigs, clock);
@@ -465,6 +544,10 @@ function frame(dt) { clock += dt; const port = cam.aspect < 1, far = port ? 1.5 
     dress.tick(clock, dt, flash, cam); rain(dt); scene.userData.arena.userData.rodM.forEach(m => m.visible = m.position.x * cp.x + m.position.z * cp.z < 0);
     if (mode === 'replay') k = 1 - Math.exp(-dt * 9); else if (mode === 'vs') { const q = vsT; wp.set(Math.sin(q * .5 - .5) * 1.8, port ? 2.6 : 1.9, (port ? 10.6 : 7.4) - q * .6); wt.set(0, port ? 1 : .45, 0); }
     else if (mode === 'cine') { if (cine) cineTick(dt, port); k = 1; }
+    else if (mode === 'four') {
+      const d = port ? (F.over ? 19 : 14) : 10;
+      wp.set(0, d * .85, d * .8); wt.set(0, 0, 0);
+    }
     else if (mode === 'venue') {
       orbit += dt * .12;
       const d = port ? 15 : 12;
@@ -488,11 +571,12 @@ function frame(dt) { clock += dt; const port = cam.aspect < 1, far = port ? 1.5 
   zoom += (1 - zoom) * Math.min(1, dt * 1.6); if (cut) { cut = false; cp.copy(wp).multiplyScalar(1.25); ct.copy(wt); } cp.lerp(wp, k); ct.lerp(wt, k); shake *= Math.exp(-dt * 7); cam.position.copy(cp); if (!reduce) { cam.position.x += (Math.random() - .5) * shake; cam.position.y += (Math.random() - .5) * shake; } cam.lookAt(ct);
   // A portrait lens can lose the outside rim of a top on a fast break.
   // Use the actual camera axes so a chase along the lens stays close.
-  if (mode === 'fight' && !F.over && !rip.fov) {
+  if ((mode === 'fight' || mode === 'four') && !F.over && !rip.fov) {
     cam.updateMatrixWorld();
     const half = Math.tan(cam.fov * Math.PI / 360);
     let retreat = 0;
     for (const rig of rigs) {
+      if (rig.dead) continue;
       lensPoint.copy(rig.g.position).applyMatrix4(cam.matrixWorldInverse);
       retreat = Math.max(retreat, lensPoint.z + Math.max((Math.abs(lensPoint.x)+1.35)/(half*cam.aspect), (Math.abs(lensPoint.y)+1.1)/(half*.78)));
     }
