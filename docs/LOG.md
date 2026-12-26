@@ -2,6 +2,12 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Knockouts and the winner shot, 26 December
+
+Round finishes now follow the falling top, airborne ring-out or burst fragments with a point cue. Match wins frame the spinning winner with the player portrait and score. Cup wins show qualification or a gold trophy and confetti for the final. The shot shares the existing replay and rewards path, with no simulation changes.
+
+Controlled Chromium fights covered all three finishes. Phone screenshots exposed launch feedback over the point cue, duplicate portrait and reward layers, and a trophy over the landscape portrait. Hid the overlapping layers and moved the trophy. Reviewed both orientations again, checked the advancement labels and simulated the final presentation. The local eight-seat live test passed through bracket return.
+
 ## Visible hosting and repeat opening, 26 December
 
 The first-run flag suppressed the film on every later visit. The account screen also hid the host action. Every page start now plays the intro on the first tap. The home menu and signed-out friends panel both expose Host cup, and the direct cup link reaches the account screen even without a starter. Hosting still requires authentication. Checked the menu in four mobile viewports and reviewed the rendered arena and a CPU round.

@@ -112,3 +112,15 @@ h2{font-size:32px}#home{flex-direction:column;justify-content:space-between}#hom
 @media(orientation:landscape) and (max-height:600px){
   #sn.longGiftName{font-size:min(62px,calc((44vw - 80px) / 5))}
 }
+
+#ko{position:absolute;left:50%;bottom:calc(14% + var(--b));display:none;align-items:center;transform:translateX(-50%) skewX(-10deg);color:white;background:linear-gradient(100deg,#003b43,#001318ed);border-bottom:3px solid var(--volt);white-space:nowrap;box-shadow:0 6px 24px #00131688}
+#ko.in{display:flex}
+#ko b{padding:3px 13px;background:var(--volt);font:bold 30px/1.1 var(--display,sans-serif);color:#00181c}
+#ko span{padding:0 16px;font-weight:900;font-size:15px;letter-spacing:1px;text-transform:uppercase}
+#end.beat.celebrating{width:100%;background:none}
+#end.beat.celebrating>*,body:has(#end.celebrating.on) #builderMini{display:none!important}
+body:not(:has(#end.celebrating.on)) .victory{display:none}
+@media(prefers-reduced-motion:no-preference){
+  #ko.in{animation:koLock .38s cubic-bezier(.12,.85,.25,1.25) both}
+  @keyframes koLock{from{opacity:0;transform:translateX(-95%) skewX(-26deg) scale(.7)}65%{opacity:1}}
+}

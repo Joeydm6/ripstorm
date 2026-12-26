@@ -469,7 +469,7 @@ function go(l) {
   if (!replayDone && ON.cupFinal() && pts[0] === 2 && pts[1] === 2) {
     dress.cheer(1.6); audio.crowd(.7); audio.play('cheer', .9);
   }
-  if (!replayDone) me.pwAvg = (me.pwAvg ?? .8) * .7 + l.power * .3; mode = 'fight'; gunT = 0; pull = 1; shake = .22; fovK = 1; acc = evi = 0; ts = 1; stop = slow = endT = 0; zoom = .8; finishCalled = false; log = { hits: [0, 0], big: [0, 0] }; $('#rt').textContent = ''; show('hud'); audio.play('rip', 1); vib(30); slow = rip.go(F, l); $('#rot').style.opacity = 0; }
+  if (!replayDone) me.pwAvg = (me.pwAvg ?? .8) * .7 + l.power * .3; mode = 'fight'; gunT = 0; pull = 1; shake = .22; fovK = 1; acc = evi = 0; ts = 1; stop = slow = endT = 0; zoom = .8; finishCalled = false; $('#ko').classList.remove('in'); log = { hits: [0, 0], big: [0, 0] }; $('#rt').textContent = ''; show('hud'); audio.play('rip', 1); vib(30); slow = rip.go(F, l); $('#rot').style.opacity = 0; }
 
 /* ---------- fight events ---------- */
 // scratches the hits leave on the bowl, recycled so they never pile up
@@ -501,6 +501,34 @@ function onEvent(e) { const y = K.BOWL(Math.hypot(e.x, e.z)), pan = cl(e.x / 6, 
   else if (e.k === 'spinout') { say('SPIN OUT!', e.x, y + 1.9, e.z, 1.2, '#a9e9e0', true); audio.hit(.8, pan); cheerWin(e.i); slow = .6; zoom = .8; } }
 const lossWhy = { burst: 'A burst gives them 2 points. A tight clamp adds 16% burst guard.', ringout: 'A ring out gives them 2 points. Defense keeps you in the bowl; a loose clamp adds 5%.', spinout: 'Every hit and the floor cost spin. Outside weight or a round tip spins longer.' };
 const causeTxt = { spinout: ['You out-spun them.', 'You ran out of spin first.'], ringout: ['Clean knockout over the rim.', 'You were knocked over the rim.'], burst: ['Their top came apart.', 'Your top burst open.'] };
+function knockout() {
+  rip.res?.classList.remove('on');
+  const { x, y, z } = rigs[1].g.position;
+  if (!reduce) {
+    ringAt(x, y + .08, z, 2.8);
+    sparks.userData.emit(x, y + .16, z, F.cause === 'spinout' ? 16 : 38);
+    hitL.position.set(x, y + 1, z); hitI = 54;
+  }
+  audio.play('lock', .58, .85); vib(24);
+  if (!me.set.words) return;
+  const ko = $('#ko'), points = S.POINTS[F.cause];
+  ko.firstElementChild.textContent = '+' + points;
+  ko.lastElementChild.textContent = pts[0] + points >= 3 ? 'Match secured' : 'Round won';
+  ko.classList.add('in');
+}
+
+// Track the actual tumbling top or the centre of its flying parts.
+function knockoutCamera(port, dt) {
+  const r = rigs[1], burst = r.dead === 'burst', out = r.dead === 'ringout';
+  if (burst && r.frag?.length) {
+    wt.set(0, 0, 0);
+    for (const f of r.frag) wt.add(f.pv.position);
+    wt.multiplyScalar(1 / r.frag.length);
+  } else { wt.copy(r.g.position); wt.y += .35; }
+  const angle = orbit + .38 * endT, d = (port ? 6.7 : 4.2) + (burst ? 1.5 : 0) + (out ? .75 : 0);
+  wp.set(wt.x + Math.sin(angle) * d, wt.y + (out ? 2.8 : 1.65) + .65 * endT, wt.z + Math.cos(angle) * d);
+  return 1 - Math.exp(-dt * (out ? 15 : 9));
+}
 function finish() {
   if (replayDone) {
     const done = replayDone; replayDone = null;
@@ -538,7 +566,7 @@ function renderTop(ctx, x, y, side) {
   ren.render(scene, cam);
 }
 
-const RC = { renderTop, highlight, challengeAim, watchChallenge, fresh: FRESH, get me() { return me; }, store, level, have, S, get foe() { return foe; }, get pts() { return pts; }, get F() { return F; }, get rigs() { return rigs; }, get show3() { return show3; }, get mode() { return mode; }, get clock() { return clock; }, get bowl() { return AR.bowl; }, get tune() { return tune; }, hall, sparks, audio, dress, stage, setHall, show, start, shop, bars, vib, strike, tint, wore, setMode: m => { mode = m; }, restage: () => stage(draft ? { ...me.build, [sel]: draft } : me.build), refit: () => { const r = rigs[0]; if (r && r.key !== JSON.stringify(me.build)) { const n = new Rig(me.build); n.a = r.a; r.drop(); rigs[0] = n; } }, fx: o => { if (o.flash) flash = Math.max(flash, o.flash); if (o.shake) shake = Math.max(shake, o.shake); }, light: (x, y, z, i) => { hitL.position.set(x, y, z); hitI = Math.max(hitI, i); }, ring: ringAt, home, top0, demo: it => R.demo(it), lock: k => LK.open(k), rivals, pickArena, netFight, get round() { return round; },
+const RC = { cupStage: ON.cupStage, reduce, renderTop, highlight, challengeAim, watchChallenge, fresh: FRESH, get me() { return me; }, store, level, have, S, get foe() { return foe; }, get pts() { return pts; }, get F() { return F; }, get rigs() { return rigs; }, get show3() { return show3; }, get mode() { return mode; }, get clock() { return clock; }, get bowl() { return AR.bowl; }, get tune() { return tune; }, hall, sparks, audio, dress, stage, setHall, show, start, shop, bars, vib, strike, tint, wore, setMode: m => { mode = m; }, restage: () => stage(draft ? { ...me.build, [sel]: draft } : me.build), refit: () => { const r = rigs[0]; if (r && r.key !== JSON.stringify(me.build)) { const n = new Rig(me.build); n.a = r.a; r.drop(); rigs[0] = n; } }, fx: o => { if (o.flash) flash = Math.max(flash, o.flash); if (o.shake) shake = Math.max(shake, o.shake); }, light: (x, y, z, i) => { hitL.position.set(x, y, z); hitI = Math.max(hitI, i); }, ring: ringAt, home, top0, demo: it => R.demo(it), lock: k => LK.open(k), rivals, pickArena, netFight, get round() { return round; },
   startLive: (r, p, n) => { start(r); if (p) { pts = [...p]; round = n || 1; } },
   forfeit: (p, n, over, quiet) => { pts = [...p]; round = n; F = null; drawPts(); if (over) { mode = 'end'; Garage.complete(me, pts[0] >= 3, null); R.end(pts[0] >= 3, `${foe.name} left the match.`); } else if (!quiet || mode === 'wait' || mode === 'aim') brief(); } };
 Builder.init(RC); Story.init(RC); Garage.init(RC); Maintenance.init(RC); R.init(RC); LK.init(RC); ON.init(RC); $('.fitRow').append($('#fins')); booted = true; wore();
@@ -590,7 +618,9 @@ function frame(dt) { clock += dt; const port = cam.aspect < 1, far = port ? 1.5 
     else if (mode === 'start') { hOrbT += dt * .1; hOrb += (hOrbT - hOrb) * Math.min(1, dt * 3.2); const o = Math.sin(hOrb) * 1.05, D = port ? 8.6 : 6.2; wp.set(Math.sin(o) * D, port ? 1.6 : 1.2, Math.cos(o) * D); wt.set(port ? 0 : 1.1, port ? -.75 : 0, 0); }
     else { const o = .2 + Math.sin(clock * .25) * .1, pv = view === 'part', low = pv && (sel === 'punt' || sel === 'hoogtestuk'), D = port ? (pv ? 10.6 : 15) : (pv ? 6.4 : 8.4); wp.set(Math.sin(o) * D, low ? .1 : pv ? 2.3 : 1.7, Math.cos(o) * D); wt.set(port ? 0 : D * .27, port ? (pv ? -1.85 : -1.75) : .25, 0); } }
   else { if (F && (mode === 'fight' || mode === 'end' || mode === 'brief')) { if (!F.over && F.net) netStep(F, g); else if (!F.over) { acc += g; while (acc >= S.DT && !F.over) { S.step(F); acc -= S.DT; if (hist.length > 420) hist.shift(); hist.push({ t: F.t, s: F.tops.map(snap) }); } const q = F.over ? 1 : cl(acc / S.DT); F.tops.forEach(s => { s.rx = s.px + (s.x - s.px) * q; s.rz = s.pz + (s.z - s.pz) * q; }); } while (evi < F.events.length) onEvent(F.events[evi++]);
-      F.tops.forEach((s, i) => { s.T = F.t; rigs[i].fight(viewOf(s), g, clock); const v = cl(s.spin); if (mode === 'fight') { gb[i] += (v - gb[i]) * Math.min(1, dt * 2.2); setX(i, 0, v); setX(i, 1, Math.max(v, gb[i])); setX(i, 2, s.s.core === 'pulse' ? 1 - s.pulses / 4 : s.used ? 0 : cl(s.charge)); } audio.spin(i, s.alive ? s.spin : 0, s.rx); }); if (mode === 'fight') { { const c = String(Math.floor(F.t)); if (clkE.textContent !== c) clkE.textContent = c; } if (F.over) { if (!finishCalled) { finishCalled = true; audio.finishCall(F.cause); } endT += dt; if (endT > (F.cause === 'spinout' ? 1.5 : 1.25)) { if (!me.set.replay) finish(); else replay(); } } } }
+      F.tops.forEach((s, i) => { s.T = F.t; rigs[i].fight(viewOf(s), g, clock); const v = cl(s.spin); if (mode === 'fight') { gb[i] += (v - gb[i]) * Math.min(1, dt * 2.2); setX(i, 0, v); setX(i, 1, Math.max(v, gb[i])); setX(i, 2, s.s.core === 'pulse' ? 1 - s.pulses / 4 : s.used ? 0 : cl(s.charge)); } audio.spin(i, s.alive ? s.spin : 0, s.rx); }); if (mode === 'fight') { { const c = String(Math.floor(F.t)); if (clkE.textContent !== c) clkE.textContent = c; } if (F.over) { if (!finishCalled) { finishCalled = true; audio.finishCall(F.cause); }
+        if (!replayDone && F.winner === 0 && endT < .28 && endT + dt >= .28) knockout();
+        endT += dt; if (endT > (F.cause === 'spinout' ? 1.5 : 1.25)) { if (!me.set.replay) finish(); else replay(); } } } }
     else if (mode === 'four') tickFour(g, dt);
     else if (mode === 'replay') stepReplay(dt);
     else if (mode === 'vs') { vsT += dt; rigs.forEach((r, i) => { r.idle(dt, 5 + vsT * 12); r.g.position.set((i ? 1 : -1) * (port ? .75 : 1.75), port ? (i ? -.35 : 2.0) : .55, port ? (i ? .8 : -.4) : 0); r.aura.userData.tick(clock, cl(vsT * 1.2)); r.lean.rotation.set(.16, 0, i ? .16 : -.16); }); if (vsT > 2.1) { $('#obs').textContent = ''; $('#did').innerHTML = ''; brief(); } }
@@ -614,9 +644,10 @@ function frame(dt) { clock += dt; const port = cam.aspect < 1, far = port ? 1.5 
     else if (mode === 'home' || mode === 'panel') { orbit += dt * .1; const d = port ? 12.6 : 8.9, s = port ? -.93 : .81; wp.set(Math.sin(orbit) * d, 2.2, Math.cos(orbit) * d); wt.set(-Math.cos(orbit) * s, port ? -.7 : .1, Math.sin(orbit) * s); }
     else if (mode === 'aim' || mode === 'wait') { wp.set(aim.pos * 1.6 + (port ? 1 : 1.5), port ? 6.4 : 4.2, port ? 14.6 : 10); wt.set(port ? .1 : .5, port ? -1.6 : .1, port ? 1.4 : .5); }
     else if (mode === 'brief' && !F) { wp.set(port ? 1.5 : 1, 2.4, port ? 5 : 3.4); wt.set(port ? 0 : 2.3, port ? -1.75 : .9, -3.5); }
-    else if (mode === 'end' && R.hero(dt, wp, wt, port)) k = 1 - Math.exp(-dt * 2.4);
+    else if (mode === 'end' && R.hero(dt, wp, wt, port)) k = 1 - Math.exp(-dt * (R.celebrating() ? 9 : 2.4));
     else if (F) { { const a = Math.atan2(F.tops[1].x - F.tops[0].x, F.tops[1].z - F.tops[0].z) + Math.PI / 2; let q = (a - orbit) % Math.PI; if (q > Math.PI / 2) q -= Math.PI; if (q < -Math.PI / 2) q += Math.PI; orbit += cl(q * .7, -.55, .55) * dt; } let x = 0, z = 0, n = 0; F.tops.forEach(s => { const q = s.alive || endT < 1 ? 1 : .3; x += s.x * q; z += s.z * q; n += q; }); x /= n; z /= n; const sp = Math.hypot(F.tops[0].x - F.tops[1].x, F.tops[0].z - F.tops[1].z), d = (port ? 6 + sp * .62 : 5.8 + sp * .78) * zoom * far * (F.over ? .85 : 1), el = port ? .56 : .34; wp.set(x * .6 + Math.sin(orbit) * d * Math.cos(el), .4 + d * Math.sin(el), z * .6 + Math.cos(orbit) * d * Math.cos(el)); wt.set(x * .85, port ? .1 : .25, z * .85); k = 1 - Math.exp(-dt * 4.4); }
     k = rip.view(wp, wt, k, port, dt);
+    if (!reduce && mode === 'fight' && F.over && !replayDone && F.winner === 0 && endT > .08) k = knockoutCamera(port, dt);
     if (Math.random() < dt * AR.zap && !flash) { flash = .6; const r = scene.userData.arena.userData.rods, q = r[Math.random() * r.length | 0]; strike([q[0] + 3, 15, q[2] - 2], [q[0], q[1] + .9, q[2]], .11); if (mode === 'fight' || mode === 'aim') audio.play('thunder', .35); } }
   mark.forEach((m, i) => { const r = rigs[i]; m.visible = !inHall && !!r && (mode === 'fight' || mode === 'aim' || mode === 'replay') && !r.dead; if (m.visible) { const q = Math.hypot(r.g.position.x, r.g.position.z); m.position.set(r.g.position.x, K.BOWL(q) - .86, r.g.position.z); const sl = .13 * q / 5.4; m.rotation.set(-r.g.position.z / (q || 1) * sl, 0, r.g.position.x / (q || 1) * sl); } });
   shock.tick(mode === 'replay' ? dt*.45 : Math.max(g, dt*.56));

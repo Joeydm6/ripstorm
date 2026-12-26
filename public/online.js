@@ -11,7 +11,13 @@ const FIN = /^#[0-9a-f]{6}(\|#[0-9a-f]{6}(\|[0-9.]{1,4})?)?$/i;
 let c = null, R = null, T = null, signup = true, busy = false, err = '', wantRoom = null; // R: the room you are in
 
 let poll, initialCup = false;
-export const cupFinal = () => inCup() && T?.data?.matches.some(m => m.room === R.id && m.round === Math.log2(T.data.bracket || T.data.seats.length));
+export function cupStage() {
+  if (!inCup()) return '';
+  const d = T?.data, match = d?.matches.find(m => m.room === R.id);
+  if (!match) return '';
+  return ['Champion', 'Final', 'Semifinals', 'Quarterfinals'][Math.log2(d.bracket || d.seats.length) - match.round] || '';
+}
+export const cupFinal = () => cupStage() === 'Champion';
 export const inCup = () => !!R?.cup;
 export const hasCup = () => !!T;
 export const hint = () => T ? 'Return to bracket' : !N.who() && c.me.gift ? 'Create account & play' : 'Storm Cup & duels';

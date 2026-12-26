@@ -1,5 +1,7 @@
 // Momentum after a match: the victory shot, the crate for drops and level ups, finishes per level, XP and the climb.
 // Draws nothing in a fight. Everything here runs on the end screen, in the hall or in menus.
+import { createVictory } from './victory.js';
+import { portraitSrc } from './portraits.js';
 import * as P from './parts.js';
 import * as L from './looks.js';
 const $ = s => document.querySelector(s), cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), ease = k => 1 - (1 - k) ** 3;
@@ -11,7 +13,8 @@ export const FIN = [[2, 'Arc', '#2f8cff'], [3, 'Volt', '#f5e90a'], [4, 'Seaglass
 const LVSCRAP = 50; // past the last finish a level gives scrap
 
 let c = null, E = null, X = null, crateG = null, beam = null, coachId = 0; // crate group and its light beam, found in the hall
-let liveAward = null;
+let liveAward = null, victory;
+export const celebrating = () => E?.won && E.phase === 'beat';
 export function setLiveAward(award) {
   liveAward = award || null;
   if (!award && E) E.pending = false;
@@ -21,6 +24,7 @@ export function setLiveAward(award) {
   }
 }
 export function init(ctx) {
+  victory = createVictory();
   c = ctx; crateG = c.hall.scene.children.find(o => o.userData && o.userData.core); beam = c.hall.scene.children.find(o => o.material?.uniforms?.a && o.position.y === 6)?.material.uniforms.a || null;
   const me = c.me; me.crates ||= 0; pf(); P.FAM.forEach(a => { new Image().src = `img/slagring-${a}.webp`; }); // the unlock card shows these if (!me.lb) { const s = standing(me); me.lb = { p: s.p, r: s.r }; }
   // the reveal screen and the extra end button live here, so the shared files stay small
@@ -76,8 +80,15 @@ export function end(won, why, settling = false) {
   if (lv1 > lv0) { fin = FIN.find(f => f.lv === lv1) || null; if (fin) { fin = { ...fin, on: !me.build.fin || FIN.some(f => f.c === me.build.fin) }; if (fin.on) me.build = { ...me.build, fin: fin.c }; } else { bonus = LVSCRAP; me.scrap += bonus; } }
   const open = k => !k || !!me.riv[P.RIVALS[k - 1].id]?.w, unl = !foe.chapter && !live && won && v.w === 1 && P.RIVALS[i + 1] ? P.RIVALS[i + 1] : null;
   const next = foe.chapter ? (won ? foe.next : null) : won && !live ? unl || P.RIVALS.find((r, k) => r !== foe && open(k) && !me.riv[r.id]?.w) || null : null, st1 = standing(me); c.store();
+  const previous = settling ? E : null;
   E = { won, why, pending: live && !award, part, look, scrap, gain, xp0, lv0, lv1, fin, bonus, unl, next, st0, st1, t: 0, ht: 0, phase: 'beat', crate: !!(look || part || lv1 > lv0), a0: null, xpGo: 0 };
-  E.beat = (won ? 2.3 : 1.5) + (lv1 > lv0 ? .5 : 0);
+  const cup = live ? c.cupStage() : '', final = cup === 'Champion';
+  E.beat = previous?.beat ?? (won ? (final ? 4.2 : cup ? 3.2 : 2.8) : 1.5);
+  if (previous) {
+    // A server award can arrive mid-shot. Keep the same camera and timeline.
+    E.t = previous.phase === 'beat' ? previous.t : E.beat;
+    E.ht = previous.ht; E.a0 = previous.a0; E.wt = previous.wt;
+  }
   const e = $('#end'); e.className = 'scr beat' + (won ? ' won' : ''); $('#et').textContent = won ? 'Victory' : 'Defeat'; $('#et').className = won ? 'won' : '';
   $('#es').textContent = `${pts[0]} to ${pts[1]} against ${foe.name}. ${why}`;
   const x = xpOf(xp0), up = st1.r < st0.r, at = (s, id) => s.rows.findIndex(o => o.id === id), passed = P.RIVALS.filter(r => at(st0, r.id) < st0.r - 1 && at(st1, r.id) > st1.r - 1).map(r => r.name);
@@ -90,7 +101,11 @@ export function end(won, why, settling = false) {
   re.disabled = E.pending;
   c.show('end');
   if (!won && !live && c.F) coachLoss(E, c.F.cause);
-  if (won) { c.audio.crowd(.42); c.dress.cheer(1.3); c.audio.play('cheer', 1); c.fx({ flash: .6 }); }
+  if (won && E.t < E.beat) e.classList.add('celebrating');
+  if (won && !settling) {
+    victory.start({ name: me.name, top: me.top, portrait: me.builderPortrait === 'custom' ? '' : portraitSrc(me.gift),
+      foe: foe.name, score: [...pts], cup, final, duration: E.beat });
+    c.audio.crowd(.42); c.dress.cheer(1.3); c.audio.play('cheer', 1); c.fx({ flash: .6 }); }
 }
 
 // The recommendation compares the fitted build with one changed part. The worker
@@ -123,6 +138,10 @@ export function hero(dt, wp, wt, port) {
   if (!E || E.phase === 'reveal') return false; const t0 = E.t; E.t += dt; E.ht += dt;
   if (t0 < .45 && E.t >= .45) { const x = xpOf(c.me.xp), lv = E.lv1 > E.lv0; $('#end .xpw')?.classList.add('in'); const b = $('#xb'); if (b) b.style.width = (lv ? 100 : x.k * 100) + '%'; if (!lv && $('#xto')) $('#xto').textContent = `${x.left} to level ${x.lv + 1}`; c.audio.play('servo', .5, 1.4); }
   if (E.lv1 > E.lv0 && t0 < 1.5 && E.t >= 1.5) { const w = $('#end .xpw'); w?.classList.add('lvup'); if ($('#xlv')) $('#xlv').textContent = E.lv1; if ($('#xto')) $('#xto').textContent = 'Level up'; c.audio.play('lock', 1); c.audio.play('big1', .5, 1.2); c.fx({ flash: .5 }); c.vib(40); }
+  if (celebrating()) {
+    if (E.t < E.beat) victory.tick(E.t);
+    else { victory.clear(); $('#end').classList.remove('celebrating'); }
+  }
   if (E.phase === 'beat' && E.t >= E.beat) { if (E.crate) reveal(); else full(); }
   if (!E.won || !c.F) return false;
   const F = c.F, w = c.rigs[0], o = F.tops[1], s = F.tops[0], k = E.ht;
@@ -134,6 +153,21 @@ export function hero(dt, wp, wt, port) {
   w.a += dt * 26; w.top.rotation.y = -w.a; w.lean.rotation.set(Math.sin(k * 6) * .035, 0, Math.cos(k * 6) * .035); w.aura.userData.tick(c.clock, .5 + .12 * Math.sin(k * 3)); w.blur.userData.tick(c.clock, .4);
   c.light(x, y + 2.2, z, 16 + 8 * Math.sin(k * 2.2));
   if (Math.random() < dt * 3) { const a = Math.random() * 6.28; c.sparks.userData.emit(x + Math.cos(a) * .7, y + .15, z + Math.sin(a) * .7, 4, a); }
+  if (celebrating()) {
+    const p = k / E.beat, rush = c.reduce ? 1 : ease(cl(p * 2.6));
+    const a = E.a0 - 1.25 + rush + (c.reduce ? 0 : .58 * p);
+    const d = (port ? 7.6 : 4.8) + (1 - rush) * 3 + .55 * p;
+    const shift = port ? .16 : .86;
+    wp.set(x + Math.cos(a) * d, y + 1.65 + 3.6 * (1 - rush) + p, z + Math.sin(a) * d);
+    wt.set(x - Math.sin(a) * shift, y + .33, z + Math.cos(a) * shift);
+    if (!c.reduce && t0 < .56 && E.t >= .56) {
+      c.ring(x, y + .12, z, 3.4); c.light(x, y + 1.6, z, 72);
+      c.strike([x + 2, 14, z - 2], [x, y + .5, z], .11);
+      c.sparks.userData.emit(x, y + .4, z, 56);
+      c.audio.play('thunder', .48); c.vib([25, 45, 50]);
+    }
+    return true;
+  }
   const a = E.a0 - .4 + k * .08, D = port ? 11 : 7.4, h = port ? 3.3 : 2.0;
   wp.set(x + Math.cos(a) * D, y + h, z + Math.sin(a) * D); wt.set(x, y + (port ? -2.1 : .2), z);
   if (!port) { const rx = -Math.sin(a), rz = Math.cos(a); wt.x += rx * 2.6; wt.z += rz * 2.6; }

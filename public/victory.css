@@ -1,0 +1,264 @@
+/* Non-interactive match-result layer. The 3D winner stays unobscured in the centre. */
+.victory {
+  --victory-progress: 0;
+  position: fixed;
+  z-index: 9;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: #f5fffd;
+  font-family: var(--t, Arial, sans-serif);
+  isolation: isolate;
+}
+
+.victory[hidden] { display: none; }
+
+.victory__wash,
+.victory__rays,
+.victory__particles,
+.victory__portrait,
+.victory__card,
+.victory__trophy { position: absolute; }
+
+.victory__wash {
+  inset: 0;
+  opacity: 0;
+  background:
+    linear-gradient(90deg, rgba(2, 13, 19, .76), rgba(2, 13, 19, .12) 34%, transparent 58%),
+    linear-gradient(0deg, rgba(2, 13, 19, .72), transparent 43%);
+  transition: opacity .24s ease;
+}
+
+.victory--champion .victory__wash {
+  background:
+    linear-gradient(90deg, rgba(20, 12, 1, .83), rgba(23, 16, 2, .14) 35%, transparent 61%),
+    linear-gradient(0deg, rgba(19, 12, 1, .78), transparent 48%);
+}
+
+.victory__rays {
+  left: 54%;
+  top: 49%;
+  width: min(96vw, 880px);
+  height: min(96vw, 880px);
+  translate: -50% -50%;
+  opacity: 0;
+  background: repeating-conic-gradient(from 13deg, rgba(111, 240, 226, .18) 0deg 3deg, transparent 3deg 17deg);
+  mask-image: radial-gradient(circle, transparent 0 15%, #000 48%, transparent 72%);
+  animation: victory-rays 2.8s linear infinite;
+}
+
+.victory--champion .victory__rays {
+  background: repeating-conic-gradient(from 13deg, rgba(255, 213, 59, .25) 0deg 3deg, transparent 3deg 15deg);
+}
+
+.victory__particles { inset: 0; z-index: 2; }
+
+.victory__particle {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  opacity: 0;
+  background: hsl(var(--hue) 92% 70%);
+  box-shadow: 0 0 10px hsl(var(--hue) 92% 70% / .72);
+  animation: victory-spark 1.18s cubic-bezier(.15, .76, .2, 1) var(--delay) both;
+}
+
+.victory__particle--confetti {
+  width: 7px;
+  height: 12px;
+  border-radius: 1px;
+  box-shadow: none;
+  animation: victory-confetti 3.6s cubic-bezier(.34, .18, .64, .77) var(--delay) both;
+}
+
+.victory__portrait {
+  z-index: 1;
+  right: -3vw;
+  bottom: 0;
+  width: min(39vw, 260px);
+  height: min(43vh, 360px);
+  opacity: 0;
+  clip-path: polygon(21% 0, 100% 0, 100% 100%, 0 100%, 0 17%);
+  transform: translateX(18%) skewX(-5deg);
+}
+
+.victory__portrait::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  border: 1px solid rgba(111, 240, 226, .66);
+  border-right: 0;
+  background: linear-gradient(135deg, rgba(111, 240, 226, .17), transparent 44%), linear-gradient(0deg, rgba(0, 12, 18, .66), transparent 60%);
+}
+
+.victory--champion .victory__portrait::after { border-color: rgba(255, 214, 64, .82); }
+
+.victory__portrait-glow {
+  position: absolute;
+  inset: 9% 12% 0 4%;
+  filter: blur(28px);
+  background: rgba(111, 240, 226, .36);
+}
+
+.victory--champion .victory__portrait-glow { background: rgba(255, 197, 38, .44); }
+
+.victory__portrait-art { position: absolute; inset: 0; }
+
+.victory__portrait-image,
+.victory__portrait-fallback {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  object-fit: cover;
+  object-position: 50% 20%;
+  transform: skewX(5deg) scale(1.05);
+}
+
+.victory__portrait-fallback {
+  color: rgba(245, 255, 253, .95);
+  font: 800 clamp(3rem, 11vw, 6rem)/1 var(--D, Impact, sans-serif);
+  letter-spacing: -.08em;
+  background: linear-gradient(135deg, #1d5e66, #092128 64%);
+}
+
+.victory__card {
+  z-index: 3;
+  left: max(18px, env(safe-area-inset-left));
+  bottom: max(34px, env(safe-area-inset-bottom));
+  width: min(53vw, 410px);
+  opacity: 0;
+  transform: translateX(-8%) skewX(-5deg);
+}
+
+.victory__card::before {
+  position: absolute;
+  z-index: -1;
+  inset: -14px -24px -17px -14px;
+  content: '';
+  background: linear-gradient(105deg, rgba(7, 33, 39, .94), rgba(5, 24, 31, .75));
+  border-left: 4px solid #6ff0e2;
+  clip-path: polygon(0 0, 100% 0, 93% 100%, 0 100%);
+  box-shadow: 0 15px 32px rgba(0, 0, 0, .3);
+}
+
+.victory--champion .victory__card::before {
+  border-left-color: #ffd640;
+  background: linear-gradient(105deg, rgba(62, 38, 4, .94), rgba(30, 20, 2, .76));
+}
+
+.victory__kicker {
+  color: #6ff0e2;
+  font-size: clamp(.58rem, 1.7vw, .75rem);
+  font-weight: 800;
+  letter-spacing: .16em;
+  transform: skewX(5deg);
+}
+
+.victory--champion .victory__kicker { color: #ffe15a; }
+
+.victory__title {
+  margin: 3px 0 6px;
+  max-width: 13ch;
+  color: #fff;
+  font: 900 clamp(2rem, 9.5vw, 3.7rem)/.87 var(--D, Impact, sans-serif);
+  letter-spacing: -.04em;
+  text-wrap: balance;
+  text-shadow: 0 3px 0 rgba(0, 0, 0, .25);
+  transform: skewX(5deg);
+}
+
+.victory__detail {
+  overflow: hidden;
+  color: #c1e4df;
+  font-size: clamp(.72rem, 2.3vw, .94rem);
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: skewX(5deg);
+}
+
+.victory__score {
+  display: flex;
+  align-items: baseline;
+  gap: .34em;
+  margin-top: 6px;
+  color: #f5fffd;
+  font: 900 clamp(1.04rem, 3.8vw, 1.58rem)/1 var(--D, Impact, sans-serif);
+  letter-spacing: .03em;
+  transform: skewX(5deg);
+}
+
+.victory__score-winner { color: #6ff0e2; font-size: 1.3em; }
+.victory--champion .victory__score-winner { color: #ffe15a; }
+.victory__score-dash { opacity: .7; }
+.victory__score-foe { overflow: hidden; max-width: 11ch; text-overflow: ellipsis; white-space: nowrap; }
+
+.victory__trophy {
+  z-index: 4;
+  top: max(18px, env(safe-area-inset-top));
+  left: max(20px, env(safe-area-inset-left));
+  width: clamp(78px, min(27vw, 31vh), 160px);
+  opacity: 0;
+  transform: translateY(-38%) rotate(9deg) scale(.7);
+}
+
+.victory__trophy-image { display: block; width: 100%; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .38)); }
+.victory__trophy-shine { position: absolute; inset: 12% 17%; border-radius: 50%; box-shadow: 0 0 42px 12px rgba(255, 206, 47, .5); }
+.victory:not(.victory--champion) .victory__trophy { display: none; }
+
+.victory--on .victory__wash { opacity: 1; }
+.victory--on .victory__rays { opacity: 1; }
+.victory--on .victory__portrait { animation: victory-portrait var(--victory-duration) cubic-bezier(.16, .8, .2, 1) both; }
+.victory--on .victory__card { animation: victory-card var(--victory-duration) cubic-bezier(.16, .8, .2, 1) both; }
+.victory--champion.victory--on .victory__trophy { animation: victory-trophy var(--victory-duration) cubic-bezier(.16, .8, .2, 1) both; }
+.victory--leaving .victory__card,
+.victory--leaving .victory__portrait { opacity: calc((1 - var(--victory-progress)) * 6.25); }
+
+@keyframes victory-card {
+  0%, 8% { opacity: 0; transform: translateX(-18%) skewX(-5deg); }
+  20%, 83% { opacity: 1; transform: translateX(0) skewX(-5deg); }
+  100% { opacity: 0; transform: translateX(-4%) skewX(-5deg); }
+}
+
+@keyframes victory-portrait {
+  0%, 9% { opacity: 0; transform: translateX(24%) skewX(-5deg); }
+  22%, 84% { opacity: 1; transform: translateX(0) skewX(-5deg); }
+  100% { opacity: 0; transform: translateX(8%) skewX(-5deg); }
+}
+
+@keyframes victory-trophy {
+  0%, 20% { opacity: 0; transform: translateY(-38%) rotate(9deg) scale(.7); }
+  35%, 84% { opacity: 1; transform: translateY(0) rotate(-4deg) scale(1); }
+  100% { opacity: 0; transform: translateY(-12%) rotate(-7deg) scale(.92); }
+}
+
+@keyframes victory-rays { to { rotate: 1turn; } }
+@keyframes victory-spark {
+  0% { opacity: 0; transform: translate(0, 0) scale(.3); }
+  18% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--drift), 20vh) scale(0); }
+}
+@keyframes victory-confetti {
+  0% { opacity: 0; transform: translate(0, -5vh) rotate(0); }
+  9% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--drift), 96vh) rotate(var(--turn)); }
+}
+
+@media (orientation: landscape) {
+  .victory__rays { left: 60%; top: 50%; width: min(68vw, 760px); height: min(68vw, 760px); }
+  .victory__portrait { width: min(26vw, 310px); height: min(78vh, 420px); }
+  .victory__card { width: min(36vw, 430px); bottom: max(24px, env(safe-area-inset-bottom)); }
+  .victory__title { font-size: clamp(1.65rem, 4.5vw, 3.45rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .victory *, .victory *::before, .victory *::after { animation: none !important; transition-duration: .01ms !important; }
+  .victory--on .victory__card, .victory--on .victory__portrait, .victory--champion.victory--on .victory__trophy { opacity: 1; transform: none; }
+  .victory__rays { display: none; }
+}
