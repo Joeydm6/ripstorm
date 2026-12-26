@@ -7,6 +7,7 @@ import { buildHall, dressArena } from './sets.js';
 import * as R from './reward.js';
 import * as L from './looks.js';
 import * as LK from './locker.js';
+import * as Garage from './garage.js';
 import * as ON from './online.js';
 import { makeImpact } from './impact.js';
 import { Rip } from './rip.js';
@@ -111,7 +112,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const FRESH = () => ({ v: 1, started: false, name: 'You', top: 'Shearbolt', build: P.FAM && S.fullSet('aanval'), owned: Object.fromEntries(S.SLOTS.map(s => [s, []])), scrap: 80, xp: 0, w: 0, l: 0, streak: 0, best: 0, riv: {}, set: { music: 70, sfx: 90, vib: true, words: true, replay: true, gfx: 'auto' } });
 let me; try { me = { ...FRESH(), ...JSON.parse(localStorage.getItem('ripstorm') || '{}') }; me.set = { ...FRESH().set, ...me.set }; } catch { me = FRESH(); }
 const title = () => L.get(L.state(me).on.title)?.n || ''; function wore() { audio.kit = L.get(L.state(me).on.sound)?.s || null; if (booted) top0(); } let booted = false;
-const store = () => { try { localStorage.setItem('ripstorm', JSON.stringify(me)); } catch { } ON.saved(me); };
+const store = () => { me.edited = Date.now(); try { localStorage.setItem('ripstorm', JSON.stringify(me)); } catch { } ON.saved(me); };
 const level = () => 1 + Math.floor(me.xp / 250), have = (s, a) => me.owned[s].includes(a), ownedN = () => S.SLOTS.reduce((n, s) => n + me.owned[s].length, 0), CRAFT = 100;
 const vib = n => { if (me.set.vib) navigator.vibrate?.(n); };
 function applySet() { audio.vol.music = me.set.music / 100; audio.vol.sfx = me.set.sfx / 100; audio.apply(); const g = me.set.gfx; PR = Math.min(devicePixelRatio || 1, g === 'low' ? 1.25 : 2); bloomOn = g !== 'low'; size(); if (warmed.size && !warmed.has(bloomOn ? 'bloom' : 'direct')) warmScenes(); }
@@ -153,7 +154,7 @@ function giftPick(d = 0) { mode = 'start'; const n = gift.tops.length; pick = (p
 function giftTake() { const g = gift.tops[pick]; me.build = g.build; me.top = g.name; me.name = gift.name; for (const s of S.SLOTS) if (!me.owned[s].includes(g.build[s])) me.owned[s].push(g.build[s]); me.started = true; me.gift = gift.id; gift = null; store(); }
 
 /* ---------- menu ---------- */
-function home() { mode = 'home'; setHall(false); setRigs(me.build); top0(); $('#mt').textContent = me.top; const nx = P.RIVALS.find(r => !me.riv[r.id]?.w); $('#mn').textContent = nx ? `Next: ${nx.name}` : 'All rivals beaten'; $('#mw').textContent = `${ownedN()} of 24 parts`; $('#mlk').textContent = `${L.state(me).own.length} of ${L.ITEMS.length} looks`; $('#ml').textContent = `${me.w} won, ${me.l} lost`; $('#gFriend span').textContent = ON.hint();
+function home() { $('#garageOpen i').innerHTML = Garage.badge(me); mode = 'home'; setHall(false); setRigs(me.build); top0(); $('#mt').textContent = me.top; const nx = P.RIVALS.find(r => !me.riv[r.id]?.w); $('#mn').textContent = nx ? `Next: ${nx.name}` : 'All rivals beaten'; $('#mw').textContent = `${ownedN()} of 24 parts`; $('#mlk').textContent = `${L.state(me).own.length} of ${L.ITEMS.length} looks`; $('#ml').textContent = `${me.w} won, ${me.l} lost`; $('#gFriend span').textContent = ON.hint();
   show('home'); audio.crowd(.07); dress.board(); audio.music('menu'); audio.spin(0, 0); audio.spin(1, 0); ON.homeHook(); }
 click('.back', home); click('#gCpu', rivals); click('#gShop', () => shop()); click('#gLook', () => LK.open()); click('#gBoard', board); click('#gSet', settings); click('#gFriend', () => ON.open());
 
@@ -203,7 +204,7 @@ function pickArena(done) { returnFromArena = done; beforePreview = AR.id; mode =
 click('#venue', () => pickArena(rivals));
 click('#vCancel', () => { AR.use(beforePreview); returnFromArena === rivals ? rivals() : ON.open(); });
 click('#vUse', () => { me.arena = previewId; store(); if (returnFromArena !== rivals) { mode = 'panel'; show('friends'); } returnFromArena(previewId); });
-function start(r) { $('#eRe').textContent = ON.inCup() ? 'Back to bracket' : 'Rematch'; AR.use(r.id === 'live' ? r.arena || 'platform' : venue() || homeOf(r));
+function start(r) { Garage.begin(); $('#eRe').textContent = ON.inCup() ? 'Back to bracket' : 'Rematch'; AR.use(r.id === 'live' ? r.arena || 'platform' : venue() || homeOf(r));
   const i = P.RIVALS.indexOf(r);
   $('#vFace').hidden = i < 0;
   $('#vFace').style.setProperty('--face', i*25 + '%');
@@ -331,15 +332,16 @@ function onEvent(e) { const y = K.BOWL(Math.hypot(e.x, e.z)), pan = cl(e.x / 6, 
 const lossWhy = { burst: 'A burst gives them 2 points. A tight clamp adds 16% burst guard.', ringout: 'A ring out gives them 2 points. Defense keeps you in the bowl; a loose clamp adds 5%.', spinout: 'Every hit and the floor cost spin. Outside weight or a round tip spins longer.' };
 const causeTxt = { spinout: ['You out-spun them.', 'You ran out of spin first.'], ringout: ['Clean knockout over the rim.', 'You were knocked over the rim.'], burst: ['Their top came apart.', 'Your top burst open.'] };
 function finish() { dress.board(me.name, foe.name, Math.min(3, pts[0] + (F.winner === 0 ? S.POINTS[F.cause] : 0)), Math.min(3, pts[1] + (F.winner === 1 ? S.POINTS[F.cause] : 0))); $('#did').innerHTML = P.report(F.tops[0]).map(([s, a, n, t]) => `<li><img src="img/${s}-${a}.webp" alt=""><span><b>${n}</b>${t}</span></li>`).join(''); const w = F.winner, p = S.POINTS[F.cause], won = w === 0; pts[w] = Math.min(3, pts[w] + p); drawPts(); const L = F.launch, h = Math.round(F.tops[0].hp * 100), obs = [causeTxt[F.cause][won ? 0 : 1], `You won ${log.hits[0]} of ${log.hits[0] + log.hits[1]} clashes.`, `Your top has ${Math.max(0, h)}% of its hold left.`]; if (!won) obs.push(lossWhy[F.cause]); obs.push(`Pull power: ${Math.round(L.power * 100)}% vs ${Math.round(F.rivalLaunch.power * 100)}%.`); if (!won && L.straight < .55) obs.push('Your pull was crooked, so you started with a wobble.'); else if (!won && L.power < .6) obs.push('A faster pull gives you more spin at the start.');
+  Garage.round(won, F.cause);
   audio.play(won ? 'win' : 'lose', .8); if (pts[w] < 3) { round++; const k = P.TUNE[Math.random() * 3 | 0].k; if (Math.random() < .3 + foe.skill * .6) tune[1] = { ...tune[1], [k]: (Math.random() * 3 | 0) - 1 }; prev = { ...tune[0] }; $('#bh').textContent = `${won ? 'Your' : foe.name + "'s"} round, +${p}`; brief(); $('#roundScore').textContent = `${me.name} ${pts[0]} – ${pts[1]} ${foe.name}`; $('#obs').textContent = obs.join(' '); return; }
-  mode = 'end'; R.end(won, obs[0]);
+  mode = 'end'; Garage.complete(me, won, F); R.end(won, obs[0]);
   if (won && foe.id !== 'live' && me.riv[foe.id]?.w === 1 && homeOf(foe) !== 'platform')
     $('#es').textContent += ' Arena unlocked: ' + ARENAS[homeOf(foe)].name + '.'; }
 click('#eRe', () => ON.live() ? ON.again() : start(foe)); click('#eHm', () => { ON.leave(); home(); });
-const RC = { get me() { return me; }, store, level, have, S, get foe() { return foe; }, get pts() { return pts; }, get F() { return F; }, get rigs() { return rigs; }, get show3() { return show3; }, get mode() { return mode; }, get clock() { return clock; }, hall, sparks, audio, dress, stage, setHall, show, start, shop, bars, vib, strike, tint, wore, setMode: m => { mode = m; }, restage: () => stage(draft ? { ...me.build, [sel]: draft } : me.build), refit: () => { const r = rigs[0]; if (r && r.key !== JSON.stringify(me.build)) { const n = new Rig(me.build); n.a = r.a; r.drop(); rigs[0] = n; } }, fx: o => { if (o.flash) flash = Math.max(flash, o.flash); if (o.shake) shake = Math.max(shake, o.shake); }, light: (x, y, z, i) => { hitL.position.set(x, y, z); hitI = Math.max(hitI, i); }, ring: ringAt, home, top0, demo: it => R.demo(it), lock: k => LK.open(k), rivals, pickArena, netFight, get round() { return round; },
+const RC = { fresh: FRESH, get me() { return me; }, store, level, have, S, get foe() { return foe; }, get pts() { return pts; }, get F() { return F; }, get rigs() { return rigs; }, get show3() { return show3; }, get mode() { return mode; }, get clock() { return clock; }, hall, sparks, audio, dress, stage, setHall, show, start, shop, bars, vib, strike, tint, wore, setMode: m => { mode = m; }, restage: () => stage(draft ? { ...me.build, [sel]: draft } : me.build), refit: () => { const r = rigs[0]; if (r && r.key !== JSON.stringify(me.build)) { const n = new Rig(me.build); n.a = r.a; r.drop(); rigs[0] = n; } }, fx: o => { if (o.flash) flash = Math.max(flash, o.flash); if (o.shake) shake = Math.max(shake, o.shake); }, light: (x, y, z, i) => { hitL.position.set(x, y, z); hitI = Math.max(hitI, i); }, ring: ringAt, home, top0, demo: it => R.demo(it), lock: k => LK.open(k), rivals, pickArena, netFight, get round() { return round; },
   startLive: (r, p, n) => { start(r); if (p) { pts = [...p]; round = n || 1; } },
-  forfeit: (p, n, over, quiet) => { pts = [...p]; round = n; F = null; drawPts(); if (over) { mode = 'end'; R.end(pts[0] >= 3, `${foe.name} left the match.`); } else if (!quiet || mode === 'wait' || mode === 'aim') brief(); } };
-R.init(RC); LK.init(RC); ON.init(RC); $('.fitRow').append($('#fins')); booted = true; wore();
+  forfeit: (p, n, over, quiet) => { pts = [...p]; round = n; F = null; drawPts(); if (over) { mode = 'end'; Garage.complete(me, pts[0] >= 3, null); R.end(pts[0] >= 3, `${foe.name} left the match.`); } else if (!quiet || mode === 'wait' || mode === 'aim') brief(); } };
+Garage.init(RC); R.init(RC); LK.init(RC); ON.init(RC); $('.fitRow').append($('#fins')); booted = true; wore();
 
 /* ---------- workshop ---------- */
 let draft = null; function shop(s, a) { mode = 'shop'; setHall(true); if (s) sel = s; draft = s && a && a !== me.build[s] ? a : null; setView(s ? 'part' : 'whole'); stage(draft ? { ...me.build, [sel]: draft } : me.build, true); audio.music('menu'); audio.crowd(0); top0(); drawShop(); R.fins(); show('shop'); if (!s) setTimeout(() => { if (mode === 'shop' && view === 'whole') setView('part'); }, 1500); }

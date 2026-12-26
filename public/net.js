@@ -6,24 +6,52 @@ export const API = (localStorage.getItem('ripstorm-api') || (local ? 'http://loc
 export const on = () => !!API;
 let acct = null; try { acct = JSON.parse(localStorage.getItem('ripstorm-acct') || 'null'); } catch { }
 export const who = () => acct;
-const keep = a => { acct = a; a ? localStorage.setItem('ripstorm-acct', JSON.stringify(a)) : localStorage.removeItem('ripstorm-acct'); };
+const keep = a => { clearTimeout(saveT); last = null; acct = a; a ? localStorage.setItem('ripstorm-acct', JSON.stringify(a)) : localStorage.removeItem('ripstorm-acct'); };
 
 async function call(path, body, method = body ? 'POST' : 'GET') {
+  const owner = acct;
   const r = await fetch(API + path, { method, headers: { 'Content-Type': 'application/json', ...(acct ? { Authorization: 'Bearer ' + acct.token } : {}) }, body: body ? JSON.stringify(body) : undefined });
-  const j = await r.json().catch(() => ({})); if (r.status === 401 && acct && path === '/save') keep(null); if (!r.ok) throw new Error(j.error || 'No connection.'); return j; }
+  const j = await r.json().catch(() => ({})); if (r.status === 401 && acct && acct === owner && path === '/save') keep(null); if (!r.ok) throw new Error(j.error || 'No connection.'); return j; }
 export async function signUp(code, name, pass) { const j = await call('/signup', { code, name, pass }); keep({ token: j.token, name: j.name }); return j; }
 export async function signIn(name, pass) { const j = await call('/signin', { name, pass }); keep({ token: j.token, name: j.name }); return j; }
-export const signOut = () => keep(null);
+export const signOut = () => { flush(); keep(null); };
 export const createTournament = () => call('/tournament', {});
 export const joinTournament = id => call(`/tournament/${id}/join`, {});
 export const tournament = id => call(`/tournament/${id}`);
 export const tournamentRoom = id => call(`/tournament/${id}/room`, {});
 
-// cloud save: the whole progress object. The side with more XP wins on sign in; after that every local save is pushed a few seconds later.
+// Capture the owner and a snapshot together. Never retry a save under another account.
 export const pull = () => call('/save');
-let saveT = 0, last = null;
-export function push(me, now) { if (!acct || !API) return; last = me; clearTimeout(saveT); saveT = setTimeout(() => call('/save', { data: last }, 'PUT').catch(() => { }), now ? 0 : 4000); }
-addEventListener('pagehide', () => { if (acct && last) { clearTimeout(saveT); fetch(API + '/save', { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + acct.token }, body: JSON.stringify({ data: last }) }).catch(() => { }); } });
+export const rivalries = () => call('/rivals');
+let saveT = 0, last = null, sending = false;
+export function push(me, now) {
+  if (!acct || !API) return;
+  last = { owner: acct, body: JSON.stringify({ data: me }) };
+  clearTimeout(saveT);
+  saveT = setTimeout(sendSave, now ? 0 : 4000);
+}
+async function sendSave() {
+  const item = last;
+  if (sending || !item || item.owner !== acct) return;
+  sending = true;
+  try {
+    await call('/save', JSON.parse(item.body), 'PUT');
+    if (item === last) last = null;
+  } catch { /* Retry when the connection returns. */ }
+  finally {
+    sending = false;
+    if (last && last !== item) sendSave();
+  }
+}
+function flush() {
+  if (!last || !acct || last.owner !== acct) return;
+  clearTimeout(saveT);
+  fetch(API + '/save', { method: 'PUT', keepalive: true, headers: {
+    'Content-Type': 'application/json', Authorization: 'Bearer ' + acct.token
+  }, body: last.body }).catch(() => {});
+}
+addEventListener('pagehide', flush);
+addEventListener('online', sendSave);
 
 // a room code: five letters and digits without the ones that look alike
 export const code = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');

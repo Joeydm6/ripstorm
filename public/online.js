@@ -17,7 +17,8 @@ export function init(ctx) { c = ctx;
   const cup = /^#cup-([A-Z0-9]{5})$/i.exec(location.hash); if (cup) { initialCup = true; T = { id: cup[1].toUpperCase(), data: null }; }
   const t = document.createElement('div'); t.id = 'ntoast'; document.body.append(t);
   const w = document.createElement('div'); w.id = 'nwait'; w.innerHTML = '<i></i><b></b><span></span>'; document.body.append(w);
-  if (N.on() && N.who()) sync(false); }
+  if (N.on() && N.who()) sync(false);
+  addEventListener('online', () => { if (N.who() && !R && c.mode === 'home') sync(false); }); }
 export const live = () => !!(R && R.playing);
 export const foe = () => R?.foe || null;
 // home calls this: a room link opens the room once the menu is there
@@ -36,12 +37,13 @@ function draw() { const el = $('#fren'), me = c.me, who = N.who(), code = localS
     <p class="err">${esc(err)}</p><button class="go" ${busy ? 'disabled' : ''}>${busy ? 'One moment' : signup ? 'Create account' : 'Sign in'}</button></form>`;
     el.querySelectorAll('.seg button').forEach(b => b.onclick = () => { signup = b.dataset.m === '1'; err = ''; draw(); });
     $('#fform').onsubmit = async e => { e.preventDefault(); if (busy) return; const f = new FormData(e.target), name = String(f.get('name')).trim(), pass = String(f.get('pass')), gc = String(f.get('code') || code || '').trim().toLowerCase().replace(/^.*#gift-/, '');
-      busy = true; err = ''; draw(); try { if (signup) await N.signUp(gc, name, pass); else await N.signIn(name, pass); if (signup) { me.name = N.who().name; c.store(); } await sync(true); } catch (x) { err = x.message; } busy = false; if (N.who() && wantRoom) { const id = wantRoom; wantRoom = null; join(id); } else if (N.who() && T?.id) joinCup(T.id); else draw(); };
+      busy = true; err = ''; draw(); try { if (signup) await N.signUp(gc, name, pass); else await N.signIn(name, pass); await sync(true, signup); } catch (x) { err = x.message; } busy = false; if (N.who() && wantRoom) { const id = wantRoom; wantRoom = null; join(id); } else if (N.who() && T?.id) joinCup(T.id); else draw(); };
     return; }
   if (T && !R) { drawCup(el); return; }
   if (!R) { el.innerHTML = `<p class="who2">Signed in as <b>${esc(who.name)}</b> <button class="lnk" id="fOut">Sign out</button></p>
     <button class="go" id="fNew">Create a room</button><p class="dim">You get a link to send. Your friend opens it, and the fight starts when you are both in.</p>
     <form id="fJoin" class="join"><input name="id" maxlength="5" placeholder="Room code" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Room code"><button class="alt">Join</button></form><button class="alt" id="fCup">Start an 8-player tournament</button><form id="fCupJoin" class="join"><input name="id" maxlength="5" placeholder="Tournament code" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Tournament code"><button class="alt">Enter</button></form><p class="err">${esc(err)}</p>`;
+    records(el, who);
     $('#fOut').onclick = () => { N.signOut(); draw(); }; $('#fNew').onclick = () => { c.pickArena(() => join(N.code(), true)); };
     $('#fJoin').onsubmit = e => { e.preventDefault(); const id = String(new FormData(e.target).get('id')).toUpperCase().replace(/[^A-Z0-9]/g, ''); if (id.length === 5) join(id); };
     $('#fCup').onclick = async () => { if (busy) return; busy = true; $('#fCup').disabled = true; try { const j = await N.createTournament(); T = { id: j.id, data: j }; history.replaceState(null, '', `${location.pathname}#cup-${j.id}`); } catch (x) { err = x.message; } busy = false; draw(); };
@@ -76,11 +78,45 @@ async function refreshCup() {
 }
 
 /* ---------- cloud save ---------- */
-// the side with more XP wins; a phone that is behind takes the cloud progress over in place
-async function sync(loud) { try { const j = await N.pull(), me = c.me, cloud = j.data;
-    if (cloud && ((cloud.xp || 0) > (me.xp || 0) || (cloud.started && !me.started))) { for (const k of Object.keys(me)) delete me[k]; Object.assign(me, cloud); c.store(true); c.wore(); if (loud) toast('Progress loaded from your account'); if (c.mode === 'home' && !R) c.home(); }
-    else N.push(me, true); } catch (x) { if (loud) err = x.message; } }
-export const saved = me => N.push(me);
+// Prefer newer edits at equal XP, including a change of build without another match.
+async function sync(loud, signup = false) {
+  const owner = N.who();
+  try {
+    const { data: cloud } = await N.pull(), me = c.me;
+    if (!owner || owner !== N.who() || (!loud && !['boot','cine','home','start'].includes(c.mode))) return;
+    const switched = me.account && me.account !== owner.name;
+    if (switched) {
+      localStorage.setItem('ripstorm-local:' + me.account, JSON.stringify(me));
+      const local = JSON.parse(localStorage.getItem('ripstorm-local:' + owner.name) || 'null');
+      if (local || !cloud) {
+        for (const k of Object.keys(me)) delete me[k];
+        Object.assign(me, local || c.fresh(), { name: owner.name, account: owner.name });
+        if (!local) {
+          me.started = true;
+          for (const s of c.S.SLOTS) me.owned[s] = [me.build[s]];
+        }
+      }
+    }
+    const take = cloud && ((me.account && me.account !== owner.name) || (cloud.started && !me.started) ||
+      cloud.xp > me.xp || (cloud.xp === me.xp && (cloud.edited || 0) >= (me.edited || 0)));
+    if (take) {
+      for (const k of Object.keys(me)) delete me[k];
+      Object.assign(me, cloud, { account: owner.name });
+      localStorage.setItem('ripstorm', JSON.stringify(me));
+      c.wore();
+      if (loud) toast('Progress loaded from your account');
+      if (c.mode === 'home' && !R) c.home();
+    } else {
+      if (signup) me.name = owner.name;
+      me.account = owner.name;
+      localStorage.setItem('ripstorm', JSON.stringify(me));
+      c.wore(); N.push(me, true);
+    }
+  } catch (x) { if (loud) { N.signOut(); err = x.message; } }
+}
+export const saved = me => {
+  if (N.who() && me.account === N.who().name) N.push(me);
+};
 
 /* ---------- the room ---------- */
 function join(id, host, cup = '') { leave(); err = ''; R = { id, cup, seat: -1, seats: [null, null], playing: false, state: host ? 'Send the link to start' : 'Connecting', mine: null, again: false };
@@ -125,3 +161,35 @@ async function joinCup(id) {
 /* ---------- small overlays ---------- */
 let tT = 0; function toast(s, ms = 2200) { const t = $('#ntoast'); t.textContent = s; t.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => t.classList.remove('on'), ms); }
 function wait(s, sub = '') { const w = $('#nwait'); if (!s) return w.classList.remove('on'); w.querySelector('b').textContent = s; w.querySelector('span').textContent = sub; w.classList.add('on'); }
+function records(el, owner) {
+  const box = document.createElement('details');
+  box.id = 'records';
+  box.innerHTML = '<summary>Head to head</summary><div></div>';
+  $('#fJoin').after(box);
+  const list = box.querySelector('div');
+  box.ontoggle = async () => {
+    if (!box.open) return;
+    list.textContent = 'Loading matches…';
+    try {
+      const { rivals } = await N.rivalries();
+      if (!el.contains(box) || owner !== N.who()) return;
+      list.textContent = rivals.length ? '' : 'Finish a duel to start a rivalry.';
+      for (const r of rivals) {
+        const card = document.createElement('article');
+        const lead = r.wins === r.losses ? 'Level' : r.wins > r.losses ? 'You lead' : r.name + ' leads';
+        const score = r.mine_score == null ? '' : ' · Last match ' + r.mine_score + '–' + r.rival_score;
+        card.innerHTML = `<b>${esc(r.name)}</b><strong>${Number(r.wins)} – ${Number(r.losses)}</strong><p>${esc(lead + score)}</p><button class="alt">Rematch</button><button class="alt">Share record</button>`;
+        const [play, share] = card.querySelectorAll('button');
+        play.onclick = () => c.pickArena(() => join(N.code(), true));
+        share.onclick = async () => {
+          const text = `Ripstorm · ${owner.name} vs ${r.name} · ${r.wins}–${r.losses}${score}`;
+          try {
+            if (navigator.share) await navigator.share({ title: 'Ripstorm', text });
+            else { await navigator.clipboard.writeText(text); toast('Record copied'); }
+          } catch (x) { if (x.name !== 'AbortError') toast('Could not share record'); }
+        };
+        list.append(card);
+      }
+    } catch { list.textContent = 'Records unavailable. Reopen to retry.'; }
+  };
+}

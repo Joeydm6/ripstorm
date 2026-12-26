@@ -1,0 +1,29 @@
+#garageOpen{display:flex;align-items:center;gap:4px;padding:0 10px 0 6px;background:var(--sea);font:900 20px/1 var(--D);color:var(--ink);clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%)}
+#garageOpen i{display:flex;color:var(--volt)}
+#home .bar1{gap:8px}
+#home .who{max-width:40vw;overflow:hidden}
+#home .who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#topSlots,#topMarks{display:grid;gap:6px}
+#topSlots [data-top]{background:var(--sea);display:grid;grid-template-columns:32px 1fr auto;align-items:center;gap:6px;padding:7px 10px;text-align:left;border-left:4px solid transparent}
+#topSlots [aria-pressed=true]{border-color:var(--volt)}
+#topSlots svg,#topSlots em{color:var(--teal);font-size:14px;font-style:normal}
+#topSlots [aria-pressed=true] :is(em,svg){color:var(--volt)}
+#topSlots b{font:900 28px/1 var(--D);overflow-wrap:anywhere}
+#topSlots small{display:flex}
+#topSlots img{max-width:16.66%;object-fit:contain}
+#topMarks{grid-template-columns:repeat(4,1fr)}
+#topMarks button{background:var(--sea);display:grid;place-items:center}
+#topMarks button[aria-pressed=true]{background:var(--volt);color:var(--on)}
+#garage h4{margin:4px 0 0}
+#garage .nums{grid-template-columns:repeat(4,1fr)}
+#garage .nums>div{padding:6px 2px;font-size:12px}
+#garage .nums b{font-size:30px}
+#topSlots [data-top][aria-pressed=true]{background:#164a4c!important;color:var(--ink)!important}
+#garage .back,#story .back{font:900 36px/1 var(--D)}
+#records{display:grid;gap:8px}
+#records summary{cursor:pointer;background:var(--sea);padding:14px;font-weight:700;color:var(--teal)}
+#records article{border-left:4px solid var(--teal);background:var(--sea);padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+#records article b{font:900 26px/1 var(--D);overflow-wrap:anywhere}
+#records article strong{font:900 26px/1 var(--D);color:var(--volt);text-align:right}
+#records article p{grid-column:1/-1;font-size:14px;color:var(--mist)}
+#records .alt{background:var(--deep);font-size:14px;padding:4px 10px}
