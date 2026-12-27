@@ -4,7 +4,8 @@ Accounts, cloud save and live fights. A Cloudflare Worker (`server/`) is the onl
 
 ## How it works
 
-- **Account:** name and password, no e-mail. The gift code is the invite: the Worker hashes it the same way the gift link does (first 16 hex of SHA-256) and finds it in `invites`. One account per code. Passwords are PBKDF2-SHA256 with a salt per player. Sign-in returns a token signed with `SESSION_KEY`, valid 180 days.
+- **Personal entry** Send each player only their own `invite.html#gift-<code>` link. The invite page updates a previous offline release. The game decrypts the card locally. Tapping the card exchanges the full code and card name at `POST /gift` for a 180-day signed session. First use creates one account. Reopening the link restores that same player by invitation, even if they previously chose another sign-in name. Existing password sign-in remains available. New link-only accounts have no password credential.
+- **Privacy** Anyone with the full link can reopen that account. Send only `#cup-<id>` to the group. The public card id and a player name alone cannot sign in. The browser removes the invitation fragment after success and keeps the session separately. Signing out clears that session. Resetting a legacy password does not invalidate the private link or other sessions.
 - **Cloud save:** the whole progress object in `saves`. Progress is scoped to the signed-in account. XP and edit time decide conflicts. A fresh browser with equal XP restores the account. Replay clips stay on the device.
 - **Room:** a five-letter code and a link (`#room-ABCDE`). A Durable Object per room holds two seats, the score and the round. When both players have ripped, it runs `public/sim.js` for the whole round, keeps the seed and both launches, and sends the track (30 frames per second, about 60 to 90 KB) and all events to both phones. The phones only play it back, so both see the same fight. Seat 2 sees the bowl turned half a circle, so each player rips from the near side.
 - **Dropping out:** the phone checks the socket when it returns to the foreground. It waits for the server seat before resending an unconfirmed launch. After 30 seconds away, a player loses one round to the connected opponent. When both are away, the first to return starts a fresh grace period. A same-tab reload remembers the room, round and pending launch. A completed cup room permits its players to reconnect for two minutes to finish playback.
@@ -64,8 +65,9 @@ Both finalists and spectators use the same server target time for the entrance. 
 
 Deploy the Worker first. Then regenerate public/sw.js and release the client. A previous client can still use the latest-round watch endpoint.
 
-Run these from server/ with isolated local test accounts. The first four commands start their own temporary Worker.
+Run these from server/ with isolated local test accounts. The gift, challenge and cup tests each start a temporary Worker.
 
+    node gift.test.mjs
     node challenge.test.mjs --ui
     node challenge.test.mjs --series
     node cup-local.mjs

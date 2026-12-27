@@ -14,7 +14,7 @@ The following checks refer to the working tree. Apply the database changes and W
 
 ## 1. Gift live, deadline 26 December
 
-Publish `public/` with GitHub Pages. Run `private/whatsapp.py <url>` for the messages.
+Publish `public/` with GitHub Pages. Send `https://joeydm6.github.io/ripstorm/invite.html#gift-<code>` individually. Only share the cup link in the group.
 
 Done when:
 - [ ] The site opens on an S23 and an iPhone in under 10 seconds on 4G
@@ -36,7 +36,7 @@ Done when:
 
 ## 2. Accounts and cloud save
 
-Neon behind a Cloudflare Worker (`server/`, see `docs/ONLINE.md`). Player name and password, no e-mail. The gift code doubles as invite code, so nobody else can sign up.
+Neon behind a Cloudflare Worker (`server/`, see `docs/ONLINE.md`). The personal gift link signs players in without typing a name or password. One account per invitation. Legacy sign-in still works.
 
 Tables: `players`, `invites` (hash of code), `saves` (the progress object), `matches`. Local progress moves into the account on first sign in.
 
