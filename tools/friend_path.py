@@ -1,4 +1,4 @@
-"""Synthetic gift through account creation and the bracket. Local Worker only, port 8787 by default."""
+"""Synthetic gift, passwordless return on a second device and the bracket. Local Worker only."""
 import base64
 import hashlib
 from functools import partial
@@ -40,49 +40,109 @@ with Server(('127.0.0.1', 0), partial(Handler, directory='public')) as server, s
     BASE = f'http://127.0.0.1:{server.server_port}/'
     browser = pw.chromium.launch(args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
     try:
-        page = browser.new_page(viewport={"width": 390, "height": 844})
-        page.set_default_timeout(120000)
+        page = browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
+        page.set_default_timeout(45000)
         errors = []
+        requests = []
+        page.on("request", lambda r: requests.append(r.url) if r.method == "POST" else None)
         page.on("pageerror", lambda e: (errors.append(str(e)), print(e)))
         assert page.request.post(API + "/dev/invite", data={"code": code}).ok
         page.route("**/gifts.json", lambda route: route.fulfill(json=[fixture]))
-        page.add_init_script("window.__skip=true;localStorage.setItem('ripstorm-api','" + API + "')")
+        setup = "window.__skip=true;if(location.protocol==='http:')localStorage.setItem('ripstorm-api','" + API + "')"
+        page.add_init_script(setup)
         page.add_init_script('''window.sockets=[];window.snapshots=0;
           window.WebSocket=class extends WebSocket {
             constructor(...args){ super(...args); sockets.push(this);
               this.addEventListener('message', e=>{if(JSON.parse(e.data).t==='room') snapshots++}); }
           }''')
-        page.goto(BASE + "#gift-" + code)
+        page.goto(BASE + "invite.html#gift-" + code)
         page.wait_for_function("window.__g")
+        assert API + "/gift" not in requests
         page.click("#load")
         page.wait_for_function("document.querySelector('#tv').currentTime > .1")
         assert page.locator("#film.on").is_visible()
         assert not page.locator("#gift.on").count()
         page.wait_for_selector("#gift.on")
         assert page.inner_text("#gn") == name
+        page.evaluate("__skip=false;__g.frame(.016);__skip=true")
+        page.wait_for_timeout(700)
+        page.screenshot(path="out/friend-invite.png")
         page.click("#gopen")
+        page.wait_for_selector("#crate.on")
         for _ in range(3):
             page.click("#crate")
         page.click("#sx")
         page.click("#sgo")
         page.click("#gCup")
-        page.click("#fCupGate")
-        assert page.input_value("[name=name]") == name
-        assert not page.locator("[name=code]").count()
-        page.fill("[name=pass]", "test-password")
-        page.click("#fform button")
         page.wait_for_selector("#fCup")
-        page.click("#fOut")
-        page.click('[data-m="0"]')
-        page.fill("[name=name]", name)
-        page.fill("[name=pass]", "test-password")
-        page.click("#fform button")
+        assert not page.locator("#fform").count()
+        assert requests.count(API + "/gift") == 1
+        assert not any(url.endswith(("/signin", "/signup")) for url in requests)
+        assert page.evaluate("__g.me.account") == name
+        assert code not in page.url and code not in page.evaluate("JSON.stringify(localStorage)")
+        page.evaluate("navigator.share = async data => window.shared = data")
         page.click("#fCup")
         page.wait_for_selector("#cShare")
+        page.click("#cShare")
+        assert page.evaluate("shared.url") == page.url and code not in page.evaluate("JSON.stringify(shared)")
         page.wait_for_timeout(500)
         page.screenshot(path="out/friend-cup.png")
         assert page.evaluate("__g.me.top === 'Frost' && !!__g.me.gift")
         print("Cup opened")
+        # A fresh profile has no local top, session or previously saved code.
+        # The same gift must restore the chosen top and let the player open a shared cup.
+        second = browser.new_page(viewport={"width": 844, "height": 390}, service_workers="block")
+        try:
+            second.on("pageerror", lambda e: errors.append(str(e)))
+            second.route("**/gifts.json", lambda route: route.fulfill(json=[fixture]))
+            second.add_init_script("window.__hold=1;" + setup)
+            second.goto(BASE + "#gift-" + code)
+            second.wait_for_function("window.__g")
+            second.click("#load")
+            second.click("#gopen")
+            second.wait_for_selector("#home.on")
+            assert second.evaluate("__g.me.account") == name
+            assert second.evaluate("__g.me.top") == "Frost"
+            assert not second.locator("#fform").count()
+            second.goto("about:blank")
+            second.goto(page.url)
+            second.wait_for_function("window.__g")
+            assert second.inner_text("#lt") == "Resume cup"
+            second.click("#load")
+            second.wait_for_selector("#cShare")
+            assert second.locator(".cupSeat[data-player]").count() == 1
+            second.click("#cBack")
+            second.click("#fOut")
+            assert not second.evaluate("localStorage.getItem('ripstorm-acct')")
+            second.goto("about:blank")
+            second.goto(BASE)
+            second.wait_for_function("window.__g")
+            second.click("#load")
+            second.click("#gCup")
+            second.wait_for_selector("#fCupGate")
+            assert not second.evaluate("localStorage.getItem('ripstorm-acct')")
+            # Keep covering the old form for people who choose a password instead.
+            legacy_code = secrets.token_hex(7)
+            legacy_name = "Guest" + secrets.token_hex(3)
+            assert second.request.post(API + "/dev/invite", data={"code": legacy_code}).ok
+            second.click('[data-m="1"]')
+            second.click("#fCupGate")
+            assert second.input_value("[name=name]") == name
+            second.fill("[name=code]", legacy_code)
+            second.fill("[name=name]", legacy_name)
+            second.fill("[name=pass]", "test-password")
+            second.click("#fform button")
+            second.wait_for_selector("#fCup")
+            second.click("#fOut")
+            second.click('[data-m="0"]')
+            second.fill("[name=name]", legacy_name)
+            second.fill("[name=pass]", "test-password")
+            second.click("#fform button")
+            second.wait_for_selector("#fCup")
+            assert second.evaluate("__g.me.account") == legacy_name
+        finally:
+            second.close()
+        print("Passwordless gift, cross-device restore, private sharing and explicit sign-out passed")
         page.evaluate("localStorage.setItem('ripstorm-opening-20261226','1')")
         page.reload()
         page.wait_for_function("window.__g")
@@ -108,8 +168,8 @@ with Server(('127.0.0.1', 0), partial(Handler, directory='public')) as server, s
         for i in range(7):
             invite = secrets.token_hex(7)
             assert page.request.post(API + "/dev/invite", data={"code": invite}).ok
-            account = page.request.post(API + "/signup", data={
-                "code": invite, "name": "Crew" + invite[:7], "pass": "test-password"
+            account = page.request.post(API + "/gift", data={
+                "code": invite, "name": "Crew" + invite[:7]
             }).json()
             accounts[account["name"]] = account["token"]
             state = page.request.post(API + "/tournament/" + cup + "/join", data={},
@@ -192,7 +252,7 @@ with Server(('127.0.0.1', 0), partial(Handler, directory='public')) as server, s
         page.wait_for_selector("#cShare")
         page.wait_for_function("!document.querySelector('#cPlay')")
         assert not errors, errors
-        print("Gift, trailer, crate, top, signup, sign-in, cup, reload, live match and bracket return passed.")
+        print("Gift, trailer, crate, top, eight gift players, cup, reload, live match and bracket return passed.")
     finally:
         browser.close()
         server.shutdown()

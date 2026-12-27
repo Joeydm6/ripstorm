@@ -12,7 +12,7 @@ const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&
 const FIN = /^#[0-9a-f]{6}(\|#[0-9a-f]{6}(\|[0-9.]{1,4})?)?$/i;
 let c = null, R = null, T = null, signup = true, busy = false, err = '', wantRoom = null; // R: the room you are in
 
-let poll, initialCup = false;
+let poll, initialCup = false, cupPassword = false;
 export function cupStage() {
   if (!inCup()) return '';
   const d = T?.data, match = d?.matches.find(m => m.room === R.id);
@@ -44,12 +44,12 @@ export function homeHook() {
   }
   if (Async.invited() && !$('#friends.on')) { open(); return; }
   if (wantRoom) { const id = wantRoom; wantRoom = null; history.replaceState(null, '', location.pathname); open(id); }
-  else if (initialCup) { initialCup = false; if (!N.who() && !localStorage.getItem('ripstorm-code')) signup = false; open(); if (N.who()) joinCup(T.id); }
+  else if (initialCup) { initialCup = false; if (!N.who()) signup = false; open(); if (N.who()) joinCup(T.id); }
 }
 export function open(id) { c.setMode('panel'); c.show('friends'); err = ''; if (id && N.on() && N.who()) join(id); else { if (id) wantRoom = id; draw(); } }
 export function host() {
   if (T && !R) return open();
-  if (!N.who() && (!localStorage.getItem('ripstorm-code') || c.me.account)) signup = false;
+  if (!N.who() && c.me.account) signup = false;
   open();
   requestAnimationFrame(() => {
     const target = $('#fCupGate') || $('#fCup');
@@ -59,12 +59,18 @@ export function host() {
 }
 
 /* ---------- screens ---------- */
-function draw() { const el = $('#fren'), me = c.me, who = N.who(), code = localStorage.getItem('ripstorm-code');
+function draw() { const el = $('#fren'), me = c.me, who = N.who();
   if (!N.on()) { el.innerHTML = `<p>Live battles are not switched on yet. Your build, parts and looks are saved on this phone.</p><button class="go" id="fRiv">Fight a rival</button>`; $('#fRiv').onclick = () => c.rivals(); return; }
-  if (!who) { const hostGate = !T?.id && !wantRoom ? `<section class="cupGate"><img src="img/trophy.webp" alt=""><div><small>Storm Cup</small><b>8-player tournament</b><span>Sign in or create an account to invite players and start the draw.</span></div><button class="go" id="fCupGate">Host cup</button></section>` : '';
+  if (!who && T?.id && !cupPassword) {
+    el.innerHTML = `<section class="cupGate"><img src="img/trophy.webp" alt=""><div><small>Storm Cup</small><b>Cup ${esc(T.id)}</b><span>Open your personal gift link in this browser first. Then return to this cup link.</span></div></section>
+      <button class="alt" id="cupPassword">Use an existing password</button>`;
+    $('#cupPassword').onclick = () => { cupPassword = true; signup = false; draw(); };
+    return;
+  }
+  if (!who) { const hostGate = !T?.id && !wantRoom ? `<section class="cupGate"><img src="img/trophy.webp" alt=""><div><small>Storm Cup</small><b>8-player tournament</b><span>Open your private gift link to play without a password.</span></div><button class="go" id="fCupGate">Host cup</button></section>` : '';
     el.innerHTML = `${hostGate}<div class="seg"><button data-m="1" aria-pressed="${signup}">New account</button><button data-m="0" aria-pressed="${!signup}">Sign in</button></div>
-    <p class="dim">${signup ? (code ? 'Your gift link is your invite. Pick a name and a password.' : 'Your invite is the code at the end of your gift link, after #gift-.') : 'Sign in to play friends and keep your progress on every phone.'}</p>
-    <form id="fform" autocomplete="on"><label>Name<input name="name" maxlength="16" autocomplete="username" required value="${esc(signup ? me.name : '')}"></label><label>Password<input name="pass" type="password" minlength="6" autocomplete="${signup ? 'new-password' : 'current-password'}" required></label>${signup && !code ? '<label>Gift code<input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>' : ''}
+    <p class="dim">${signup ? 'Your invite is the code at the end of your gift link, after #gift-.' : 'Open your gift link to play without a password, or sign in below.'}</p>
+    <form id="fform" autocomplete="on"><label>Name<input name="name" maxlength="16" autocomplete="username" required value="${esc(signup ? me.name : '')}"></label><label>Password<input name="pass" type="password" minlength="6" autocomplete="${signup ? 'new-password' : 'current-password'}" required></label>${signup ? '<label>Gift code<input name="code" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>' : ''}
     <p class="err">${esc(err)}</p><button class="go" ${busy ? 'disabled' : ''}>${busy ? 'One moment' : signup ? 'Create account' : 'Sign in'}</button></form>`;
     el.querySelectorAll('.seg button').forEach(b => b.onclick = () => { signup = b.dataset.m === '1'; err = ''; draw(); });
     $('#fCupGate')?.addEventListener('click', () => {
@@ -73,7 +79,7 @@ function draw() { const el = $('#fren'), me = c.me, who = N.who(), code = localS
       field.focus();
       field.scrollIntoView({ block: 'center', behavior: 'smooth' });
     });
-    $('#fform').onsubmit = async e => { e.preventDefault(); if (busy) return; const f = new FormData(e.target), name = String(f.get('name')).trim(), pass = String(f.get('pass')), gc = String(f.get('code') || code || '').trim().toLowerCase().replace(/^.*#gift-/, '');
+    $('#fform').onsubmit = async e => { e.preventDefault(); if (busy) return; const f = new FormData(e.target), name = String(f.get('name')).trim(), pass = String(f.get('pass')), gc = String(f.get('code') || '').trim().toLowerCase().replace(/^.*#gift-/, '');
       busy = true; err = ''; draw(); try { if (signup) await N.signUp(gc, name, pass); else await N.signIn(name, pass); await sync(true, signup); } catch (x) { err = x.message; } busy = false; if (N.who() && wantRoom) { const id = wantRoom; wantRoom = null; join(id); } else if (N.who() && T?.id) joinCup(T.id); else draw(); };
     return; }
   if (T && !R) { drawCup(el); return; }
@@ -273,7 +279,7 @@ addEventListener('online', wakeCup);
 
 /* ---------- cloud save ---------- */
 // Prefer newer edits at equal XP, including a change of build without another match.
-async function sync(loud, signup = false) {
+async function sync(loud, signup = false, giftId = null) {
   const owner = N.who();
   try {
     const { data: cloud } = await N.pull(), me = c.me;
@@ -285,13 +291,15 @@ async function sync(loud, signup = false) {
       if (local || !cloud) {
         for (const k of Object.keys(me)) delete me[k];
         Object.assign(me, local || c.fresh(), { name: owner.name, account: owner.name });
-        if (!local) {
+        if (!local && !giftId) {
           me.started = true;
           for (const s of c.S.SLOTS) me.owned[s] = [me.build[s]];
         }
       }
     }
-    const take = cloud && ((loud && !signup && !me.account && cloud.started && cloud.xp >= me.xp) || (me.account && me.account !== owner.name) || (cloud.started && !me.started) ||
+    // Unrelated guest progress must not displace an existing gift account.
+    const restoreGift = giftId && !me.account && me.gift !== giftId && cloud?.started;
+    const take = cloud && (restoreGift || (loud && !signup && !me.account && cloud.started && cloud.xp >= me.xp) || (me.account && me.account !== owner.name) || (cloud.started && !me.started) ||
       cloud.xp > me.xp || (cloud.xp === me.xp && (cloud.edited || 0) >= (me.edited || 0)));
     if (take) {
       for (const k of Object.keys(me)) delete me[k];
@@ -301,15 +309,25 @@ async function sync(loud, signup = false) {
       if (loud) toast('Progress loaded from your account');
       if (['home','start'].includes(c.mode) && me.started && !R && !loud) c.home();
     } else {
-      if (signup) me.name = owner.name;
+      if (signup || giftId) me.name = owner.name;
       me.account = owner.name;
       localStorage.setItem('ripstorm', JSON.stringify(me));
-      c.wore(); N.push(me, true);
+      c.wore();
+      if (!giftId || (me.started && me.gift === giftId)) N.push(me, true);
     }
   } catch (x) { if (loud) { N.signOut(); err = x.message; } }
 }
-export const saved = me => {
-  if (N.who() && me.account === N.who().name) N.push(me);
+// The gift code remains only in memory until this intentional card tap.
+export async function claimGift(card) {
+  if (!card?.code || !card?.name) throw Error('This gift link is incomplete.');
+  const account = await N.gift(card.code, card.name);
+  await sync(true, account.created, card.id);
+  if (!N.who()) throw Error(err || 'Could not load this account.');
+  // A phone can close after claiming the link and before choosing a top.
+  return !c.me.started || c.me.gift !== card.id;
+}
+export const saved = (me, now = false) => {
+  if (N.who() && me.account === N.who().name) N.push(me, now);
 };
 
 /* ---------- the room ---------- */

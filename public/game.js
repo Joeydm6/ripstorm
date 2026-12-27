@@ -120,7 +120,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const FRESH = () => ({ v: 1, started: false, name: 'You', top: 'Shearbolt', build: P.FAM && S.fullSet('aanval'), owned: Object.fromEntries(S.SLOTS.map(s => [s, []])), scrap: 80, xp: 0, w: 0, l: 0, streak: 0, best: 0, riv: {}, set: { music: 70, sfx: 90, vib: true, words: true, replay: true, gfx: 'auto' } });
 let me; try { me = { ...FRESH(), ...JSON.parse(localStorage.getItem('ripstorm') || '{}') }; me.set = { ...FRESH().set, ...me.set }; } catch { me = FRESH(); }
 const title = () => L.get(L.state(me).on.title)?.n || ''; function wore() { audio.kit = L.get(L.state(me).on.sound)?.s || null; if (booted) top0(); } let booted = false;
-const store = () => { me.edited = Date.now(); try { localStorage.setItem('ripstorm', JSON.stringify(me)); } catch { } ON.saved(me); };
+const store = (now = false) => { me.edited = Date.now(); try { localStorage.setItem('ripstorm', JSON.stringify(me)); } catch { } ON.saved(me, now); };
 const level = () => 1 + Math.floor(me.xp / 250), have = (s, a) => me.owned[s].includes(a), ownedN = () => S.SLOTS.reduce((n, s) => n + me.owned[s].length, 0), CRAFT = 100;
 const vib = n => { if (me.set.vib) navigator.vibrate?.(n); };
 function applySet() { audio.vol.music = me.set.music / 100; audio.vol.sfx = me.set.sfx / 100; audio.apply(); const g = me.set.gfx; PR = Math.min(devicePixelRatio || 1, g === 'low' ? 1.25 : g === 'auto' && mobileDisplay ? 1.5 : 2); bloomOn = g !== 'low' && bloomSupported; size(); if (warmed.size && !warmed.has(bloomOn ? 'bloom' : 'direct')) warmScenes(); }
@@ -149,15 +149,59 @@ const STARTERS = [
 ];
 function starter(d = 0) { mode = 'start'; setHall(true); pick = (pick + d + 4) % 4; const [t, l] = STARTERS[pick]; stage(S.fullSet(t), true); if (d) hOrbT += d * 1.7; exT = 0; const y = S.TYPES[t]; $('#sn').textContent = y.name; $('#sc').textContent = y.style; $('#sl').textContent = l; $('#ss').innerHTML = bars(S.fullSet(t)); $('#sd').innerHTML = STARTERS.map((_, i) => `<i class="${i === pick ? 'o' : ''}"></i>`).join(''); const n = $('#sn'); n.classList.remove('in'); void n.offsetWidth; n.classList.add('in'); show('start'); audio.music('menu'); }
 const turn = d => gift ? giftPick(d) : starter(d); click('#sp', () => turn(-1)); click('#sx', () => turn(1));
-click('#sgo', () => { if (gift) giftTake(); else { const t = STARTERS[pick][0]; me.build = S.fullSet(t); me.top = S.TYPES[t].name; S.SLOTS.forEach(s => me.owned[s] = [t]); me.started = true; } Maintenance.prepare(me); store(); audio.play('lock', 1); flash = 1; strikeHall(); setTimeout(home, 650); show(); });
+click('#sgo', () => { const takingGift = !!gift; if (takingGift) giftTake(); else { const t = STARTERS[pick][0]; me.build = S.fullSet(t); me.top = S.TYPES[t].name; S.SLOTS.forEach(s => me.owned[s] = [t]); me.started = true; } Maintenance.prepare(me); store(takingGift); audio.play('lock', 1); flash = 1; strikeHall(); setTimeout(home, 650); show(); });
 { let x0 = null; const h = $('#start'); h.addEventListener('pointerdown', e => x0 = e.clientX); addEventListener('pointerup', e => { if (x0 !== null && mode === 'start' && Math.abs(e.clientX - x0) > 50) { audio.play('tick'); turn(e.clientX < x0 ? 1 : -1); } x0 = null; }); }
 function strikeHall() { sparks.userData.emit(0, -.4, 0, 60); hall.spark.intensity = 120; audio.play('thunder', .8); }
 
 /* ---------- the gift: a private link opens a personal card and a crate with three tops ---------- */
-let gift = null, gT = 0, gHit = 0, gTap = 0, gOpen = -1; const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-async function findGift() { const m = /^#gift-([a-z0-9]{8,24})$/.exec(location.hash); if (!m || !crypto.subtle) return null; try { const raw = new TextEncoder().encode(m[1]), id = [...new Uint8Array(await crypto.subtle.digest('SHA-256', raw))].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16), g = (await (await fetch('gifts.json')).json()).find(x => x.id === id); if (g) try { localStorage.setItem('ripstorm-code', m[1]); } catch { } if (!g || me.gift === id) return null; const base = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveKey']), key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(g.salt), iterations: 150000 }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']); return { ...JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(g.iv) }, key, b64(g.ct)))), id }; } catch { return null; } }
-function giftCard() { mode = 'gift'; setHall(true); show3?.drop(); show3 = null; gTap = 0; gOpen = -1; showGiftPortrait(gift.id); $('#gn').textContent = gift.name; $('#gline').textContent = gift.line; $('#gf0').textContent = gift.from || ''; show('gift'); audio.music('menu'); }
-click('#gopen', () => { mode = 'crate'; $('#ct').textContent = 'Tap the crate'; show('crate'); });
+let gift = null, gT = 0, gHit = 0, gTap = 0, gOpen = -1;
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function findGift() {
+  const match = /^#gift-([a-z0-9]{8,24})$/.exec(location.hash);
+  if (!match || !crypto.subtle) return null;
+  try {
+    const code = match[1], raw = new TextEncoder().encode(code);
+    const id = [...new Uint8Array(await crypto.subtle.digest('SHA-256', raw))].map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 16);
+    const card = (await (await fetch('gifts.json')).json()).find(x => x.id === id);
+    if (!card) return null;
+    const base = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(card.salt), iterations: 150000 }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const bytes = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(card.iv) }, key, b64(card.ct));
+    return { ...JSON.parse(new TextDecoder().decode(bytes)), id, code };
+  } catch { return null; }
+}
+function giftCard() {
+  mode = 'gift'; setHall(true); show3?.drop(); show3 = null; gTap = 0; gOpen = -1;
+  showGiftPortrait(gift.id);
+  $('#gn').classList.toggle('longName', gift.name.length > 7);
+  $('#gn').textContent = gift.name; $('#gline').textContent = gift.line; $('#gf0').textContent = gift.from || '';
+  if (me.gift === gift.id && me.started) $('#gopen').textContent = 'Continue playing';
+  show('gift'); audio.music('menu');
+}
+function openCrate() {
+  mode = 'crate'; $('#ct').textContent = 'Tap the crate'; show('crate');
+}
+click('#gopen', async () => {
+  const button = $('#gopen');
+  if (!gift || button.disabled) return;
+  button.disabled = true; button.textContent = 'Opening…'; $('#giftBack').hidden = true;
+  try {
+    const needsCrate = await ON.claimGift(gift);
+    delete gift.code;
+    history.replaceState(null, '', location.pathname + location.search);
+    if (needsCrate) openCrate();
+    else { gift = null; home(); }
+  } catch (x) {
+    button.disabled = false; button.textContent = 'Try again';
+    $('#gf0').textContent = x instanceof TypeError || x.name === 'AbortError' ? 'Could not connect. Check your connection.' : x.message;
+    const back = $('#giftBack');
+    back.hidden = false;
+    back.onclick = () => {
+      history.replaceState(null, '', location.pathname + location.search);
+      gift = null; home();
+    };
+  }
+});
 
 /* ---------- Opening film. Start on the tap so Safari can play sound. ---------- */
 const FILM_URL = 'trailer.mp4?v=20261226-2';
@@ -187,7 +231,7 @@ function opening(next) {
 }
 $('#crate').onclick = () => { if (gOpen >= 0) return; gTap++; gHit = 1; hall.spark.intensity = 90; sparks.userData.emit(0, .3, 1, 30); audio.play('big' + gTap % 3, .9, .9 + gTap * .08); vib(30); $('#ct').textContent = ['Tap the crate', 'It moved', 'Once more'][gTap] || ''; if (gTap >= 3) { gOpen = 0; flash = 1; audio.play('burst'); audio.play('thunder'); audio.play('cheer', .5); vib([60, 40, 120]); sparks.userData.emit(0, .4, 0, 110); setTimeout(() => { if (mode === 'crate') { pick = 0; giftPick(); } }, 1500); } };
 function giftPick(d = 0) { mode = 'start'; const n = gift.tops.length; pick = (pick + d + n) % n; const g = gift.tops[pick]; stage(g.build, true); if (d) hOrbT += d * 1.7; $('#start h2').textContent = 'Three came out. Keep one.'; $('#start .hd p').textContent = `${pick + 1} of ${n}`; $('#sn').textContent = g.name; $('#sn').classList.toggle('longGiftName', g.name.length >= 13); $('#sc').textContent = pick ? 'Surprise' : `Made for ${gift.name}`; $('#sl').textContent = g.line; $('#ss').innerHTML = bars(g.build); $('#sd').innerHTML = gift.tops.map((_, i) => `<i class="${i === pick ? 'o' : ''}"></i>`).join(''); const e = $('#sn'); e.classList.remove('in'); void e.offsetWidth; e.classList.add('in'); show('start'); }
-function giftTake() { const g = gift.tops[pick]; me.build = g.build; me.top = g.name; me.name = gift.name; for (const s of S.SLOTS) if (!me.owned[s].includes(g.build[s])) me.owned[s].push(g.build[s]); me.started = true; me.gift = gift.id; gift = null; store(); }
+function giftTake() { const g = gift.tops[pick]; me.build = g.build; me.top = g.name; me.name = me.account || gift.name; for (const s of S.SLOTS) if (!me.owned[s].includes(g.build[s])) me.owned[s].push(g.build[s]); me.started = true; me.gift = gift.id; gift = null; }
 
 /* ---------- menu ---------- */
 function home() {
@@ -784,7 +828,7 @@ ready.then(async () => {
   const next = () => {
     if (gift) return giftCard();
     if (me.started) return home();
-    if (location.hash === '#storm-cup') return ON.homeHook();
+    if (location.hash === '#storm-cup' || ON.hasCup()) return ON.homeHook();
     starter();
   };
   mode = 'boot'; setRigs(me.build); wp.set(3, 2.2, 8); frame(.016);

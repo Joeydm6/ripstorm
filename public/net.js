@@ -3,9 +3,11 @@
 import { portraitSrc } from './portraits.js';
 const LIVE = 'https://ripstorm.foil-circle.workers.dev'; // the deployed Worker (docs/ONLINE.md). Empty keeps online off.
 const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-export const API = (localStorage.getItem('ripstorm-api') || (local ? 'http://localhost:8787' : LIVE)).replace(/\/$/, '');
+export const API = (local ? localStorage.getItem('ripstorm-api') || 'http://localhost:8787' : LIVE).replace(/\/$/, '');
 export const on = () => !!API;
 let acct = null; try { acct = JSON.parse(localStorage.getItem('ripstorm-acct') || 'null'); } catch { }
+// A gift link is a credential. Remove the raw code stored by older builds.
+try { localStorage.removeItem('ripstorm-code'); } catch { }
 export const who = () => acct;
 const keep = a => { clearTimeout(saveT); last = null; acct = a; a ? localStorage.setItem('ripstorm-acct', JSON.stringify(a)) : localStorage.removeItem('ripstorm-acct'); };
 
@@ -23,6 +25,12 @@ async function call(path, body, method = body ? 'POST' : 'GET') {
 }
 export async function signUp(code, name, pass) { const j = await call('/signup', { code, name, pass }); keep({ token: j.token, name: j.name }); return j; }
 export async function signIn(name, pass) { const j = await call('/signin', { name, pass }); keep({ token: j.token, name: j.name }); return j; }
+export async function gift(code, name) {
+  const j = await call('/gift', { code, name });
+  if (!j.token || (acct && acct.name !== j.name)) throw Error('This gift belongs to another signed-in player. Sign out first.');
+  keep({ token: j.token, name: j.name });
+  return j;
+}
 export const signOut = () => { flush(); keep(null); };
 // Send only the public artwork key, never the invitation or the save.
 const cupArt = me => me?.builderPortrait === 'custom' ? undefined : portraitSrc(me?.gift).match(/^img\/([a-z]+)\.webp$/)?.[1];
