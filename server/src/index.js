@@ -21,6 +21,22 @@ async function who(env, t) { if (!t) return null; const [body, sig] = String(t).
 /* ---------- the store: Neon when DATABASE_URL is set, a Durable Object for local tests ---------- */
 function neonStore(env) { const sql = neon(env.DATABASE_URL); return {
   player: async name => (await sql`select id, name, pass, salt from players where lower(name) = lower(${name})`)[0] || null,
+  // A full gift link is also a passwordless sign-in key.  A failed claim is
+  // always re-read by invitation, so two phones converge on one player.
+  async gift(code, name) {
+    const linked = async () => (await sql`select id, name from players where invite = ${code}`)[0];
+    const existing = await linked();
+    if (existing) return existing;
+    let conflict = false;
+    try {
+      const made = await this.signup(code, name, '', '');
+      if (made) return { ...made, created: true };
+    } catch (e) {
+      if (e?.code !== '23505') throw e;
+      conflict = true;
+    }
+    return await linked() || (conflict ? { conflict: true } : null);
+  },
   // the gift code is the invite: one account per code, inside one statement so two phones cannot both use it
   signup: async (code, name, pass, salt) => (await sql`with inv as (update invites set used_at = now() where code_hash = ${code} and used_at is null returning code_hash) insert into players (name, pass, salt, invite) select ${name}, ${pass}, ${salt}, code_hash from inv returning id, name`)[0] || null,
   getSave: async id => (await sql`select data, updated from saves where player = ${id}`)[0] || null,
@@ -50,6 +66,18 @@ function neonStore(env) { const sql = neon(env.DATABASE_URL); return {
 export class Store extends DurableObject { // local only: the same calls on Durable Object storage
   async player(name) { return (await this.ctx.storage.get('p:' + name.toLowerCase())) || null; }
   async signup(code, name, pass, salt) { const inv = await this.ctx.storage.get('inv:' + code); if (inv === undefined || inv) return null; if (await this.player(name)) return null; const p = { id: crypto.randomUUID(), name, pass, salt }; await this.ctx.storage.put({ ['p:' + name.toLowerCase()]: p, ['inv:' + code]: p.id }); return { id: p.id, name }; }
+  async gift(code, name) {
+    const inv = await this.ctx.storage.get('inv:' + code);
+    if (inv === undefined) return null;
+    if (inv) {
+      const players = await this.ctx.storage.list({ prefix: 'p:' });
+      const p = [...players.values()].find(x => x.id === inv);
+      return p ? { id: p.id, name: p.name, created: false } : null;
+    }
+    if (await this.player(name)) return { conflict: true };
+    const p = await this.signup(code, name, '', '');
+    return p && { ...p, created: true };
+  }
   async getSave(id) { return (await this.ctx.storage.get('s:' + id)) || null; }
   async putSave(id, data) { await this.ctx.storage.put('s:' + id, { data, updated: new Date().toISOString() }); }
   async resetPass(name, pass, salt) { const p = await this.player(name); if (!p) return null; Object.assign(p, { pass, salt }); await this.ctx.storage.put('p:' + p.name.toLowerCase(), p); return { id: p.id, name: p.name }; }
@@ -73,12 +101,18 @@ export default { async fetch(req, env) {
   try {
     if (path === '/health') return json(h, { ok: true, db: env.DATABASE_URL ? 'neon' : 'dev' });
     if (/^\/challenge(?:\/[a-f0-9]{32})?$/.test(path)) { const u = await who(env, (req.headers.get('Authorization') || '').replace('Bearer ', '')); if (!u) return json(h, { error: 'Sign in again.' }, 401); const id = path.split('/')[2] || crypto.randomUUID().replaceAll('-', ''); const result = await env.CHALLENGE.get(env.CHALLENGE.idFromName(id)).handle(id, u, req.method, path === '/challenge', req.method === 'POST' ? await req.json() : null); return json(h, result, result.status || 200); }
-    if (path === '/signup' && req.method === 'POST') { const { code, name, pass } = await req.json(); if (!NAME.test(name || '') || String(pass || '').length < 6 || !/^[a-z0-9]{8,24}$/.test(code || '')) return json(h, { error: 'Name 2 to 16 letters or digits, password at least 6.' }, 400);
+    if (path === '/signup' && req.method === 'POST') { const { code, name, pass } = await req.json(); if (typeof name !== 'string' || typeof code !== 'string' || !NAME.test(name) || String(pass || '').length < 6 || !/^[a-z0-9]{8,24}$/.test(code)) return json(h, { error: 'Name 2 to 16 letters or digits, password at least 6.' }, 400);
       const salt = hex(crypto.getRandomValues(new Uint8Array(16))), id16 = (await sha(code)).slice(0, 16), db = store(env);
       if (await db.player(name)) return json(h, { error: 'That name is taken.' }, 409);
       const p = await db.signup(id16, name, await hashPass(pass, salt), salt); if (!p) return json(h, { error: 'This gift code is unknown or already has an account.' }, 403);
       return json(h, { token: await token(env, p), name: p.name }); }
-    if (path === '/signin' && req.method === 'POST') { const { name, pass } = await req.json(), p = await store(env).player(String(name || '')); if (!p || await hashPass(String(pass || ''), p.salt) !== p.pass) return json(h, { error: 'Wrong name or password.' }, 401); return json(h, { token: await token(env, p), name: p.name }); }
+    if (path === '/gift' && req.method === 'POST') { const { code, name } = await req.json(); if (typeof name !== 'string' || typeof code !== 'string' || !NAME.test(name) || !/^[a-z0-9]{8,24}$/.test(code)) return json(h, { error: 'Open your personal gift link again.' }, 400);
+      // A new gift-only player has empty password fields. Never treat them as login credentials.
+      const p = await store(env).gift((await sha(code)).slice(0, 16), name);
+      if (p?.conflict) return json(h, { error: 'That name already belongs to another account.' }, 409);
+      if (!p) return json(h, { error: 'Open your personal gift link again.' }, 403);
+      return json(h, { token: await token(env, p), name: p.name, created: p.created === true }); }
+    if (path === '/signin' && req.method === 'POST') { const { name, pass } = await req.json(), p = await store(env).player(String(name || '')); if (!p?.pass || await hashPass(String(pass || ''), p.salt) !== p.pass) return json(h, { error: 'Wrong name or password.' }, 401); return json(h, { token: await token(env, p), name: p.name }); }
     if (path === '/admin/reset-password' && req.method === 'POST') { const key = req.headers.get('X-Admin-Reset') || '', expected = env.ADMIN_RESET_KEY || (!env.DATABASE_URL ? 'dev-reset-key' : ''); if (!expected || key !== expected) return json(h, { error: 'Reset not authorised.' }, 403); const { name, pass } = await req.json(); if (!NAME.test(name || '') || String(pass || '').length < 6) return json(h, { error: 'Name 2 to 16 letters or digits, password at least 6.' }, 400); const salt = hex(crypto.getRandomValues(new Uint8Array(16))), p = await store(env).resetPass(name, await hashPass(pass, salt), salt); if (!p) return json(h, { error: 'Player not found.' }, 404); return json(h, { ok: true, name: p.name }); }
     if (path === '/save') { const u = await who(env, (req.headers.get('Authorization') || '').replace('Bearer ', '')); if (!u) return json(h, { error: 'Sign in again.' }, 401); const db = store(env);
       if (req.method === 'GET') return json(h, (await db.getSave(u.id)) || { data: null });
