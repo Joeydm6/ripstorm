@@ -2,6 +2,12 @@
 
 Newest first. One entry per test round: what was found, what changed, what the result was.
 
+## Passwordless Storm Cup invitations, 27 December
+
+The old gift opened a crate but required a separate password form for online play. A previous offline release could also keep showing that form. The invite entry page now updates a cached release. Tapping the personal card creates or resumes the account by invitation. The top choice saves immediately. The group receives a separate cup link. Card previews in gift_test.py intercept account requests to avoid consuming real invitations.
+
+The local Worker tests covered concurrent first use, invalid and public identifiers, name conflicts, saved progress, legacy sign-in and password resets. The first reconnect run timed out during development. A clean run passed the 30-second forfeit and all bracket sizes. A browser test exposed two storage errors on blank test pages. Scoping test setup to the local game origin fixed those. Chromium then passed the film, crate, eight passwordless entrants, a second profile restoring the same top, sign-out, legacy sign-in, a match, reconnect, bracket return and spectator playback. Inspected invitation, lobby and draw screenshots. Reduced the type size for long player names after seeing a clipped synthetic name. A separate cache test upgraded the preceding release and retained the gift fragment. Physical phone checks remain open.
+
 ## Storm Cup mobile release rehearsal, 26 December
 
 Two connection failures reproduced in the earlier rehearsal. A third test showed that repeated drops could leave a socket in CLOSING and an old server timer could expire before the next absence was due. The client now waits for its own seat snapshot, resends only an unaccepted launch, keeps a playing track and recovers a missed round from the server. An authenticated cup or duel link skips the 16-second film. A fresh disconnect gets a fresh 30 seconds. When both players are away the clock pauses. The server keeps a finished cup room available to its two players for two minutes.
